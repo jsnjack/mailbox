@@ -26,13 +26,29 @@
 #   HEADLESS_SHARE_RUNTIME=1  keep the desktop's XDG_RUNTIME_DIR, for commands
 #                             that need it (rootless Podman). The bus then
 #                             cannot start any service, so no portal starts.
+#   HEADLESS_DESKTOP_BUS=1    use the desktop's session bus and XDG_RUNTIME_DIR,
+#                             for commands that need the keyring. No bus is
+#                             started; the display, GSettings and launchers
+#                             stay private. On that bus a GApplication hands
+#                             its command line to a running instance, so give
+#                             the app its own ID (<APP>_APP_ID).
 set -euo pipefail
 
 if [[ $# -eq 0 ]]; then
 	echo "usage: headless-gui.sh CMD [ARGS...]" >&2
 	exit 2
 fi
-for tool in xvfb-run dbus-run-session; do
+desktop_bus=
+tools=(xvfb-run dbus-run-session)
+if [[ ${HEADLESS_DESKTOP_BUS:-} == 1 ]]; then
+	desktop_bus=1
+	tools=(xvfb-run)
+	if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && ! -S ${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus ]]; then
+		echo "headless-gui: HEADLESS_DESKTOP_BUS=1 needs the desktop's session bus, and none was found." >&2
+		exit 1
+	fi
+fi
+for tool in "${tools[@]}"; do
 	if ! command -v "$tool" >/dev/null; then
 		echo "headless-gui: $tool is not installed. Install it with:" >&2
 		echo "  sudo dnf install xorg-x11-server-Xvfb dbus-daemon" >&2
@@ -79,7 +95,9 @@ for cmd in xdg-open gio gnome-www-browser x-www-browser sensible-browser firefox
 done
 
 bus=()
-if [[ ${HEADLESS_SHARE_RUNTIME:-} == 1 ]]; then
+if [[ -n $desktop_bus ]]; then
+	: # DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR stay the desktop's.
+elif [[ ${HEADLESS_SHARE_RUNTIME:-} == 1 ]]; then
 	# No <servicedir>: nothing can be activated on this bus, so no portal can
 	# start in the desktop's runtime directory.
 	cat >"$dir/bus.conf" <<-'EOF'
@@ -107,5 +125,9 @@ export PATH="$dir/bin:$PATH" BROWSER="$dir/bin/xdg-open" \
 	GSETTINGS_BACKEND=memory GIO_USE_VFS=local ADW_DISABLE_PORTAL=1 \
 	GTK_A11Y=none NO_AT_BRIDGE=1
 
-dbus-run-session "${bus[@]}" -- \
-	xvfb-run -a -s "-screen 0 ${HEADLESS_SCREEN:-1500x950}x24" "$@"
+xvfb=(xvfb-run -a -s "-screen 0 ${HEADLESS_SCREEN:-1500x950}x24" "$@")
+if [[ -n $desktop_bus ]]; then
+	"${xvfb[@]}"
+else
+	dbus-run-session "${bus[@]}" -- "${xvfb[@]}"
+fi
