@@ -238,7 +238,10 @@ func smtpEnvelope(raw []byte) (from string, to []string, cleaned []byte, err err
 	}
 	seen := map[string]bool{}
 	for _, hdr := range []string{"To", "Cc", "Bcc"} {
-		addrs, _ := msg.Header.AddressList(hdr)
+		addrs, aerr := msg.Header.AddressList(hdr)
+		if aerr != nil && !errors.Is(aerr, mail.ErrHeaderNotPresent) {
+			return "", nil, nil, fmt.Errorf("parse %s header of outgoing message: %w", hdr, aerr)
+		}
 		for _, a := range addrs {
 			if !seen[a.Address] {
 				seen[a.Address] = true

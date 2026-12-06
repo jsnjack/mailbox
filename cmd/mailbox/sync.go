@@ -115,8 +115,14 @@ func runSync(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Printf("Stored %d messages in %s\n", n, time.Since(start).Round(time.Millisecond))
 
-	inbox, _ := st.CountByLabel(ctx, accID, model.LabelInbox)
-	unread, _ := st.CountByLabel(ctx, accID, model.LabelUnread)
+	inbox, err := st.CountByLabel(ctx, accID, model.LabelInbox)
+	if err != nil {
+		return fmt.Errorf("count inbox: %w", err)
+	}
+	unread, err := st.CountByLabel(ctx, accID, model.LabelUnread)
+	if err != nil {
+		return fmt.Errorf("count unread: %w", err)
+	}
 	fmt.Printf("Local cache: INBOX=%d  UNREAD=%d\n", inbox, unread)
 
 	msgs, err := st.ListByLabel(ctx, accID, model.LabelInbox, 5, 0)

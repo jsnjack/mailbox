@@ -567,6 +567,19 @@ func TestSMTPEnvelope(t *testing.T) {
 	}
 }
 
+// A recipient header that does not parse used to drop all of its recipients
+// silently, so the message went out to fewer people than the user addressed.
+func TestSMTPEnvelopeRejectsMalformedRecipients(t *testing.T) {
+	for _, hdr := range []string{"To", "Cc", "Bcc"} {
+		t.Run(hdr, func(t *testing.T) {
+			raw := []byte("From: me@x.com\r\n" + hdr + ": b@y.com, <broken\r\nSubject: hi\r\n\r\nbody\r\n")
+			if _, to, _, err := smtpEnvelope(raw); err == nil {
+				t.Errorf("smtpEnvelope accepted a malformed %s header; recipients = %v", hdr, to)
+			}
+		})
+	}
+}
+
 func TestIMAPConcurrentFetch(t *testing.T) {
 	mem := imapmemserver.New()
 	user := imapmemserver.NewUser("alice@example.com", "secret")

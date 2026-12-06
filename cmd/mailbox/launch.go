@@ -42,10 +42,19 @@ func aiKeyFor(provider, endpoint string) string {
 	if v := os.Getenv("MAILBOX_AI_KEY"); v != "" {
 		return v
 	}
-	if k, _ := keyring.Get(aiKeyringService, endpoint); k != "" {
+	if k := aiKey(endpoint); k != "" {
 		return k
 	}
-	k, _ := keyring.Get(aiKeyringService, provider)
+	return aiKey(provider)
+}
+
+// aiKey reads one entry of the AI keyring service. A missing entry is empty;
+// any other keyring failure is logged, because the caller goes on without a key.
+func aiKey(user string) string {
+	k, err := keyring.Get(aiKeyringService, user)
+	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		slog.Warn("read ai key from keyring", "user", user, "err", err)
+	}
 	return k
 }
 
@@ -216,9 +225,9 @@ func launchUI(mailto string) error {
 			}
 			var out []ui.AIModelEntry
 			for _, e := range c.ResolvedChain() {
-				key, _ := keyring.Get(aiKeyringService, e.Endpoint)
+				key := aiKey(e.Endpoint)
 				if key == "" {
-					key, _ = keyring.Get(aiKeyringService, e.Provider) // legacy per-provider entry
+					key = aiKey(e.Provider) // legacy per-provider entry
 				}
 				out = append(out, ui.AIModelEntry{
 					Provider: e.Provider, Endpoint: e.Endpoint, Model: e.Model, Key: key,

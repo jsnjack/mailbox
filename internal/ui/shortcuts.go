@@ -182,7 +182,12 @@ func (w *window) showShortcuts() {
 		e.ConnectActivate(func() {
 			keys := sanitizeKeys(e.Text())
 			e.SetText(keys)
-			m, _ := config.LoadShortcuts()
+			m, err := config.LoadShortcuts()
+			if err != nil { // saving now would drop every other override
+				slog.Warn("ui: load shortcuts before save", "err", err)
+				w.toast("Could not save shortcut")
+				return
+			}
 			if conflict := shortcutConflict(m, def.id, keys); conflict != "" {
 				e.AddCSSClass("error")
 				e.SetTooltipText(conflict)

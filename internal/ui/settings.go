@@ -356,7 +356,11 @@ func (w *window) openSettings() {
 
 	// Load-modify-save so the two prefs toggles don't clobber each other's field.
 	savePref := func(mut func(*config.Prefs)) {
-		p, _ := config.LoadPrefs()
+		p, err := config.LoadPrefs()
+		if err != nil { // saving now would reset every other preference
+			slog.Warn("ui: load prefs before save", "err", err)
+			return
+		}
 		mut(&p)
 		if err := config.SavePrefs(p); err != nil {
 			slog.Warn("ui: save prefs", "err", err)
