@@ -11,7 +11,7 @@ never touches a running real instance. It shares the session DBus, so keyring
 tokens and the AI key still resolve — real Gmail fetches work. Never wrap it in
 `dbus-run-session`: a second bus on the shared `/run/user/$UID` starts a second
 document portal, which unmounts the desktop's `/run/user/$UID/doc`, and every
-Flatpak app then fails to start. For GTK tests use `make test-ui`, and for any
+Flatpak app then fails to start. For GTK tests use `make smoke`, and for any
 GUI command that needs no keyring use `scripts/headless-gui.sh`.
 
 ## Recipe

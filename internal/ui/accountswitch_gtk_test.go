@@ -17,8 +17,8 @@ import (
 )
 
 func TestAccountSwitchGTK(t *testing.T) {
-	if os.Getenv("MAILBOX_TEST_GTK") != "1" {
-		t.Skip("requires MAILBOX_TEST_GTK=1 and a display")
+	if os.Getenv("MAILBOX_UI_SMOKE") != "1" {
+		t.Skip("requires MAILBOX_UI_SMOKE=1 and a display")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

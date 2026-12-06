@@ -140,7 +140,7 @@ Create draft applies only to the custom instruction. Try again regenerates; clos
 session cache keyed by the full conversation context hash reuses suggestions on
 reopen and misses when the conversation changes. Smart-replies-only settings
 show only the generated replies. `TestReplyDialogGTK` verifies sizing and the
-asynchronous interaction; `make test-ui` runs it with the other GTK tests.
+asynchronous interaction; `make smoke` runs it with the other GTK tests.
 
 ## Attachments, Undo Send and the outbox
 

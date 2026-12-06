@@ -160,7 +160,7 @@ The short form. The file named in each item has the whole text.
 
 ```
 make check    # fmt → vet → build → test → lint (gate after every change)
-make test-ui  # the GTK tests on a private virtual screen (scripts/headless-gui.sh)
+make smoke    # the GTK tests on a private virtual screen (scripts/headless-gui.sh)
 make build    # compile the dynamically-linked binary into bin/
 make run      # build and launch the GTK app
 make rpm      # build the RPM (packaging/mailbox.spec)
@@ -187,7 +187,7 @@ there, and run under Xvfb (`GDK_BACKEND=x11 GSK_RENDERER=cairo`) with a distinct
 OAuth tokens + the AI key) but starts a fresh instance, so it never disturbs a
 running app. `MAILBOX_DEMO=1` hides the "read-only" banner for clean screenshots.
 This sandbox is the only GUI run allowed on the desktop's bus, and it starts no
-bus of its own. Run GTK tests with `make test-ui` and every other GUI command
+bus of its own. Run GTK tests with `make smoke` and every other GUI command
 through `scripts/headless-gui.sh`, never a hand-written `dbus-run-session`: a
 bus that starts the document portal while sharing `/run/user/$UID` unmounts the
 desktop's `doc` filesystem, and Flatpak apps then fail to start.

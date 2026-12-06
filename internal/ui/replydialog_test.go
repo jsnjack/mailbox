@@ -38,11 +38,11 @@ func (p *replyDialogProvider) Stream(ctx context.Context, _ string, _ []ai.Msg) 
 	return ch, nil
 }
 
-// Run with `make test-ui` (MAILBOX_TEST_GTK=1). Ordinary headless checks skip native
+// Run with `make smoke` (MAILBOX_UI_SMOKE=1). Ordinary headless checks skip native
 // widgets; this exercises allocations and asynchronous state on the GTK thread.
 func TestReplyDialogGTK(t *testing.T) {
-	if os.Getenv("MAILBOX_TEST_GTK") != "1" {
-		t.Skip("requires MAILBOX_TEST_GTK=1 and a display")
+	if os.Getenv("MAILBOX_UI_SMOKE") != "1" {
+		t.Skip("requires MAILBOX_UI_SMOKE=1 and a display")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
