@@ -235,7 +235,10 @@ The full text of each is in [docs/architecture.md](docs/architecture.md#design-d
 Tracing exists so an agent (or a human) can reconstruct exactly what the app did
 from `/tmp/mailbox.log` alone — enough to debug an issue and produce a fix
 without reproducing it live. Run with `--trace`; the file is truncated each
-start. **Every meaningful action and code-path branch must emit a trace log.**
+start and never opened through a symlink. `--trace` and `--debug` combine: the
+terminal keeps warnings (or debug output with `--debug`), while GLib warnings
+and Go panics, which write to fd 2, go to the trace file instead.
+**Every meaningful action and code-path branch must emit a trace log.**
 
 - **One helper.** `logging.Trace(msg, args...)` (or `logging.TraceContext(ctx,
   …)`) — slog has no `Trace` method. `Info`/`Warn`/`Error` stay for

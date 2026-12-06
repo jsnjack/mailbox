@@ -1,11 +1,12 @@
 // Package logging centralizes structured-logging setup so every layer shares
-// one trace level and one handler. The entry point wires Init from the
+// one trace level and one set of handlers. The entry point wires Init from the
 // --debug/--trace flags; internal packages log via slog.Default().
 package logging
 
 import (
 	"context"
-	"io"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"syscall"
@@ -69,47 +70,111 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
-// Init configures the global slog logger from the resolved trace path and level
-// and returns a cleanup function that must be deferred. When tracePath is set,
-// logs go there (truncated each run); otherwise debug/warn output goes to
-// stderr. An empty level means warnings and errors only.
-func Init(tracePath, level string) func() {
-	var w io.Writer = os.Stderr
+// Init configures the global slog logger and returns a cleanup function that
+// must be deferred. Stderr gets warnings and errors, or debug output when debug
+// is set. A non-empty tracePath also gets every record at trace level; the
+// file is truncated first and never opened through a symlink, because /tmp is
+// shared.
+//
+// Under trace, fd 2 points at the trace file too, so GTK/GLib diagnostics
+// (g_warning/g_critical, e.g. "failed to activate action") and Go panics land
+// in the log instead of on a terminal nobody is watching. The stderr handler
+// and os.Stderr keep writing to the terminal through a duplicate of the
+// original fd 2, so --debug output still shows and no line is written twice.
+func Init(debug bool, tracePath string) (func(), error) {
+	stderrLevel := slog.LevelWarn
+	if debug {
+		stderrLevel = slog.LevelDebug
+	}
 	cleanup := func() {}
+	var traceHandler slog.Handler
 	if tracePath != "" {
-		f, err := os.OpenFile(tracePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-		if err == nil {
-			w = f
-			// Point the process's stderr at the trace file too, so GTK/GLib
-			// diagnostics (g_warning/g_critical — e.g. "failed to activate
-			// action") land in the log alongside our traces instead of scrolling
-			// past on a terminal nobody is watching. fd 2 then shares f's open
-			// file description, so slog and stderr writes interleave in order.
-			_ = syscall.Dup2(int(f.Fd()), int(os.Stderr.Fd()))
-			cleanup = func() { _ = f.Close() }
+		f, err := os.OpenFile(tracePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o600)
+		if err != nil {
+			return cleanup, fmt.Errorf("open trace log: %w", err)
+		}
+		terminal, err := redirectStderr(f)
+		if err != nil {
+			_ = f.Close()
+			return cleanup, err
+		}
+		os.Stderr = terminal
+		traceHandler = slog.NewTextHandler(f, &slog.HandlerOptions{Level: LevelTrace, ReplaceAttr: nameTrace})
+		cleanup = func() {
+			if err := f.Close(); err != nil {
+				fmt.Fprintln(os.Stderr, "close trace log:", err)
+			}
 		}
 	}
-	lvl := slog.LevelWarn
-	switch level {
-	case "debug":
-		lvl = slog.LevelDebug
-	case "trace":
-		lvl = LevelTrace
+	handlers := fanout{slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: stderrLevel})}
+	if traceHandler != nil {
+		handlers = append(handlers, traceHandler)
 	}
-	// Render our custom LevelTrace as "TRACE" instead of slog's default
-	// "DEBUG-4", so the trace file reads cleanly for a human or an agent.
-	opts := &slog.HandlerOptions{
-		Level: lvl,
-		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
-			if a.Key == slog.LevelKey {
-				if lv, ok := a.Value.Any().(slog.Level); ok && lv == LevelTrace {
-					a.Value = slog.StringValue("TRACE")
-				}
-			}
-			return a
-		},
+	slog.SetDefault(slog.New(handlers))
+	return cleanup, nil
+}
+
+// redirectStderr points fd 2 at f and returns a file for the original fd 2.
+// fd 2 then shares f's open file description, so slog and GLib writes to the
+// trace interleave in order.
+func redirectStderr(f *os.File) (*os.File, error) {
+	fd, err := syscall.Dup(int(os.Stderr.Fd()))
+	if err != nil {
+		return nil, fmt.Errorf("duplicate stderr: %w", err)
 	}
-	h := slog.NewTextHandler(w, opts)
-	slog.SetDefault(slog.New(h))
-	return cleanup
+	syscall.CloseOnExec(fd)
+	if err := syscall.Dup2(int(f.Fd()), int(os.Stderr.Fd())); err != nil {
+		_ = syscall.Close(fd)
+		return nil, fmt.Errorf("point stderr at trace log: %w", err)
+	}
+	return os.NewFile(uintptr(fd), "/dev/stderr"), nil
+}
+
+// nameTrace renders LevelTrace as "TRACE" instead of slog's default "DEBUG-4",
+// so the trace file reads cleanly for a human or an agent.
+func nameTrace(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == slog.LevelKey {
+		if lv, ok := a.Value.Any().(slog.Level); ok && lv == LevelTrace {
+			a.Value = slog.StringValue("TRACE")
+		}
+	}
+	return a
+}
+
+// fanout sends each record to every handler that accepts its level.
+type fanout []slog.Handler
+
+func (f fanout) Enabled(ctx context.Context, level slog.Level) bool {
+	for _, h := range f {
+		if h.Enabled(ctx, level) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f fanout) Handle(ctx context.Context, r slog.Record) error {
+	var errs []error
+	for _, h := range f {
+		if h.Enabled(ctx, r.Level) {
+			errs = append(errs, h.Handle(ctx, r.Clone()))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (f fanout) WithAttrs(attrs []slog.Attr) slog.Handler {
+	out := make(fanout, len(f))
+	for i, h := range f {
+		out[i] = h.WithAttrs(attrs)
+	}
+	return out
+}
+
+func (f fanout) WithGroup(name string) slog.Handler {
+	out := make(fanout, len(f))
+	for i, h := range f {
+		out[i] = h.WithGroup(name)
+	}
+	return out
 }

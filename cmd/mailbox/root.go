@@ -50,14 +50,15 @@ var rootCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		level, tracePath := "", ""
-		switch {
-		case flagTrace:
-			level, tracePath = "trace", traceLogPath
-		case flagDebug:
-			level = "debug"
+		tracePath := ""
+		if flagTrace {
+			tracePath = traceLogPath
 		}
-		logCleanup = logging.Init(tracePath, level)
+		cleanup, err := logging.Init(flagDebug, tracePath)
+		if err != nil {
+			return err
+		}
+		logCleanup = cleanup
 		httpclient.UserAgent = "mailbox/" + Version
 		return nil
 	},
@@ -73,7 +74,7 @@ func init() {
 	flags.BoolVarP(&flagDebug, "debug", "d", false,
 		"Debug-level logging on stderr.")
 	flags.BoolVar(&flagTrace, "trace", false,
-		"Trace-level logs to "+traceLogPath+" (truncated each run).")
+		"Also write trace-level logs to "+traceLogPath+" (truncated each run).")
 	flags.StringVarP(&flagConfig, "config", "c", "",
 		"Path to the config file (default ~/.config/mailbox/config.toml).")
 	flags.StringVar(&flagCredentials, "credentials", defaultCredentialsPath(),
