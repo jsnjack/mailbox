@@ -173,7 +173,10 @@ func (s *Store) DeleteOutbox(ctx context.Context, id int64) (bool, error) {
 		logging.TraceContext(ctx, "store: delete outbox", "id", id, "err", err)
 		return false, fmt.Errorf("delete outbox: %w", err)
 	}
-	n, _ := res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("delete outbox: rows affected: %w", err)
+	}
 	logging.TraceContext(ctx, "store: delete outbox done", "id", id, "cancelled", n > 0)
 	return n > 0, nil
 }
@@ -190,7 +193,10 @@ func (s *Store) ClaimOutbox(ctx context.Context, id int64) (bool, error) {
 		logging.TraceContext(ctx, "store: claim outbox", "id", id, "err", err)
 		return false, fmt.Errorf("claim outbox: %w", err)
 	}
-	n, _ := res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("claim outbox: rows affected: %w", err)
+	}
 	logging.TraceContext(ctx, "store: claim outbox", "id", id, "claimed", n > 0)
 	return n > 0, nil
 }
@@ -207,7 +213,11 @@ func (s *Store) FailInterruptedSends(ctx context.Context, accountID int64) error
 		logging.TraceContext(ctx, "store: fail interrupted sends", "account", accountID, "err", err)
 		return fmt.Errorf("fail interrupted sends: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("fail interrupted sends: rows affected: %w", err)
+	}
+	if n > 0 {
 		logging.TraceContext(ctx, "store: fail interrupted sends", "account", accountID, "count", n)
 	}
 	return nil

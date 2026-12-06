@@ -90,12 +90,22 @@ func shortcutConflict(overrides map[string]string, id, keys string) string {
 	return ""
 }
 
+// loadShortcuts returns the user's shortcut overrides, or none when they
+// cannot be read.
+func loadShortcuts() map[string]string {
+	m, err := config.LoadShortcuts()
+	if err != nil {
+		logging.Trace("ui: load shortcuts", "err", err)
+	}
+	return m
+}
+
 // rebuildKeymap compiles the single-key shortcut table (user overrides over
 // defaults) into the keyval→action map the key handler consults. On a key
 // conflict the first action in shortcutDefs order wins, so a bad override can
 // never silently shadow everything.
 func (w *window) rebuildKeymap() {
-	overrides, _ := config.LoadShortcuts()
+	overrides := loadShortcuts()
 	w.keymap = make(map[uint]func(), 16)
 	for _, def := range shortcutDefs {
 		def := def
@@ -126,7 +136,7 @@ func (w *window) showShortcuts() {
 	hint.AddCSSClass("caption")
 	box.Append(hint)
 
-	overrides, _ := config.LoadShortcuts()
+	overrides := loadShortcuts()
 	defByID := map[string]shortcutDef{}
 	for _, def := range shortcutDefs {
 		defByID[def.id] = def

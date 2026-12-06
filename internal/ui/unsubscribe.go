@@ -41,7 +41,11 @@ func parseListUnsubscribe(header string, oneClick bool) (unsubTargets, bool) {
 			}
 			rest := v[len("mailto:"):]
 			addr, query, _ := strings.Cut(rest, "?")
-			t.Mailto, _ = url.PathUnescape(addr)
+			mailto, err := url.PathUnescape(addr)
+			if err != nil {
+				logging.Trace("ui: malformed unsubscribe mailto", "value", v, "err", err)
+			}
+			t.Mailto = mailto
 			if q, err := url.ParseQuery(query); err == nil {
 				t.MailtoSubj = q.Get("subject")
 			}

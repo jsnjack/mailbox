@@ -51,7 +51,9 @@ func decodeCursor(s string) cursor {
 	if strings.TrimSpace(s) == "" {
 		return c
 	}
-	_ = json.Unmarshal([]byte(s), &c) // a corrupt cursor degrades to a full diff
+	if err := json.Unmarshal([]byte(s), &c); err != nil { // a corrupt cursor degrades to a full diff
+		logging.Trace("imapbackend: corrupt sync cursor", "err", err)
+	}
 	if c.Folders == nil {
 		c.Folders = map[string]folderState{}
 	}
@@ -59,7 +61,10 @@ func decodeCursor(s string) cursor {
 }
 
 func (c cursor) encode() string {
-	b, _ := json.Marshal(c)
+	b, err := json.Marshal(c)
+	if err != nil {
+		logging.Trace("imapbackend: encode sync cursor", "err", err)
+	}
 	return string(b)
 }
 

@@ -715,7 +715,10 @@ func launchUI(mailto string) error {
 		return id, nil
 	}
 	deps.DeleteDraft = func(ctx context.Context, accountID int64, threadID string) error {
-		c, _ := clientFor(accountID) // local deletion remains valid while offline
+		c, err := clientFor(accountID)
+		if err != nil { // local deletion remains valid while offline
+			logging.TraceContext(ctx, "launch: discard draft without backend", "account", accountID, "err", err)
+		}
 		return engine.DiscardDraft(ctx, c, accountID, threadID)
 	}
 	deps.FindDraftID = func(ctx context.Context, accountID int64, gmailID string) (string, error) {
@@ -878,11 +881,9 @@ func launchUI(mailto string) error {
 		// launch), so switching accounts shows ready tags instead of kicking off
 		// classification, and a new-mail notification has a gist to show.
 		worker := aiwork.New(st, asst, hub, act, func() bool {
-			p, _ := config.LoadPrefs()
-			return !p.DisableInboxCategories
+			return !loadPrefs().DisableInboxCategories
 		}, func() bool {
-			p, _ := config.LoadPrefs()
-			return !p.DisableGist
+			return !loadPrefs().DisableGist
 		})
 		go worker.Run(ctx)
 		deps.RecategorizeInbox = worker.Trigger
@@ -1261,7 +1262,9 @@ func syncPass(ctx context.Context, engine *syncer.Engine, act *activity.Hub, b b
 		}
 		n, err = engine.ResyncWithProgress(ctx, b, accountID, resyncBackfillLimit, p)
 		if err == nil {
-			_ = engine.Store.SetBackfilledAt(ctx, accountID, time.Now())
+			if serr := engine.Store.SetBackfilledAt(ctx, accountID, time.Now()); serr != nil {
+				logging.TraceContext(ctx, "launch: record backfill time", "account", accountID, "err", serr)
+			}
 		}
 	} else {
 		n, err = engine.IncrementalWithProgress(ctx, b, accountID, p)
@@ -1380,13 +1383,22 @@ func cacheDir() string {
 	return filepath.Join(c, "mailbox")
 }
 
+// loadPrefs returns the preferences, or the defaults when they cannot be read.
+func loadPrefs() config.Prefs {
+	p, err := config.LoadPrefs()
+	if err != nil {
+		logging.Trace("launch: load prefs", "err", err)
+	}
+	return p
+}
+
 // dirSize sums the sizes of all regular files under dir (0 if missing).
 func dirSize(dir string) int64 {
 	if dir == "" {
 		return 0
 	}
 	var total int64
-	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
@@ -1395,5 +1407,8 @@ func dirSize(dir string) int64 {
 		}
 		return nil
 	})
+	if err != nil {
+		logging.Trace("launch: measure directory", "dir", dir, "err", err)
+	}
 	return total
 }

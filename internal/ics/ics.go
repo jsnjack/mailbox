@@ -176,18 +176,15 @@ func parseProperty(line string) (property, bool) {
 func parseICSTime(p property, tzdb map[string]vtimezone) (t time.Time, allDay bool) {
 	v := strings.TrimSpace(p.value)
 	if p.params["VALUE"] == "DATE" || len(v) == 8 {
-		t, _ = time.ParseInLocation("20060102", v, time.Local)
-		return t, true
+		return parseTimeIn("20060102", v, time.Local), true
 	}
 	if strings.HasSuffix(v, "Z") {
-		t, _ = time.Parse("20060102T150405Z", v)
-		return t.Local(), false
+		return parseTimeIn("20060102T150405Z", v, time.UTC).Local(), false
 	}
 	if tzid := p.params["TZID"]; tzid != "" {
 		if l, err := time.LoadLocation(tzid); err == nil {
 			logging.Trace("ics: tzid resolved", "tzid", tzid, "via", "iana")
-			t, _ = time.ParseInLocation("20060102T150405", v, l)
-			return t.Local(), false
+			return parseTimeIn("20060102T150405", v, l).Local(), false
 		}
 		if vtz, ok := tzdb[tzid]; ok {
 			if naive, err := time.Parse("20060102T150405", v); err == nil {
@@ -201,8 +198,17 @@ func parseICSTime(p property, tzdb map[string]vtimezone) (t time.Time, allDay bo
 		}
 		logging.Trace("ics: tzid unresolved; assuming machine zone", "tzid", tzid)
 	}
-	t, _ = time.ParseInLocation("20060102T150405", v, time.Local)
-	return t, false
+	return parseTimeIn("20060102T150405", v, time.Local), false
+}
+
+// parseTimeIn is time.ParseInLocation for an untrusted value: a malformed one
+// is traced and yields the zero time.
+func parseTimeIn(layout, v string, loc *time.Location) time.Time {
+	t, err := time.ParseInLocation(layout, v, loc)
+	if err != nil {
+		logging.Trace("ics: malformed time", "value", v, "err", err)
+	}
+	return t
 }
 
 // vtimezone is one VTIMEZONE definition: its STANDARD and DAYLIGHT
@@ -402,7 +408,10 @@ func parseUTCOffset(v string) int {
 	m, err2 := strconv.Atoi(digits[2:4])
 	s := 0
 	if len(digits) >= 6 {
-		s, _ = strconv.Atoi(digits[4:6])
+		var err3 error
+		if s, err3 = strconv.Atoi(digits[4:6]); err3 != nil {
+			logging.Trace("ics: malformed offset seconds", "value", v, "err", err3)
+		}
 	}
 	if err1 != nil || err2 != nil {
 		return 0

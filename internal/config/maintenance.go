@@ -86,7 +86,7 @@ func clearCacheDir(dir, kind string) (int64, error) {
 
 func pathSize(root string) int64 {
 	var total int64
-	_ = filepath.WalkDir(root, func(_ string, entry os.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(_ string, entry os.DirEntry, err error) error {
 		if err == nil && !entry.IsDir() {
 			if info, infoErr := entry.Info(); infoErr == nil {
 				total += info.Size()
@@ -94,5 +94,8 @@ func pathSize(root string) int64 {
 		}
 		return nil
 	})
+	if err != nil {
+		logging.Trace("config: measure directory", "path", root, "err", err)
+	}
 	return total
 }

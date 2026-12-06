@@ -1,9 +1,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/jsnjack/mailbox/internal/logging"
 )
 
 // WriteFileAtomic durably replaces path without ever exposing a partially
@@ -20,7 +23,9 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	tmpPath := tmp.Name()
 	defer func() {
 		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
+		if err := os.Remove(tmpPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			logging.Trace("config: remove temporary file", "path", tmpPath, "err", err)
+		}
 	}()
 	if err := tmp.Chmod(mode); err != nil {
 		return fmt.Errorf("set temporary file permissions: %w", err)

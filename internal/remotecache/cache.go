@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jsnjack/mailbox/internal/httpclient"
+	"github.com/jsnjack/mailbox/internal/logging"
 )
 
 const maxImageBytes = 10 << 20 // 10 MiB per external image
@@ -152,7 +154,9 @@ func (c *Cache) fetch(ctx context.Context, rawURL, key string) (Entry, error) {
 		return Entry{}, err
 	}
 	if err := atomicWrite(mimePath, []byte(mimeType)); err != nil {
-		_ = os.Remove(dataPath)
+		if rerr := os.Remove(dataPath); rerr != nil {
+			logging.Trace("remotecache: remove orphaned image", "path", dataPath, "err", rerr)
+		}
 		return Entry{}, err
 	}
 	return Entry{Key: key, Path: dataPath, MIME: mimeType}, nil
@@ -164,7 +168,11 @@ func atomicWrite(path string, data []byte) error {
 		return fmt.Errorf("create cache file: %w", err)
 	}
 	tmp := f.Name()
-	defer func() { _ = os.Remove(tmp) }()
+	defer func() {
+		if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+			logging.Trace("remotecache: remove temporary file", "path", tmp, "err", err)
+		}
+	}()
 	if err := f.Chmod(0o600); err != nil {
 		_ = f.Close()
 		return err

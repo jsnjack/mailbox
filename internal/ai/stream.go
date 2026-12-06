@@ -38,11 +38,11 @@ func streamSSE(ctx context.Context, client *http.Client, req *http.Request, extr
 		// The error carries only the status: the body can be a whole CDN error
 		// page (2KB of Cloudflare HTML, measured), which the activity log would
 		// render line by line. The trace keeps the full body for debugging.
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		b, readErr := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		_ = resp.Body.Close()
 		logging.Trace("ai: response error", "provider", provider, "model", model,
 			"status", resp.StatusCode, "dur", time.Since(reqStart),
-			"body", logging.Body(strings.TrimSpace(string(b))))
+			"body", logging.Body(strings.TrimSpace(string(b))), "readErr", readErr)
 		return nil, fmt.Errorf("api status %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	logging.Trace("ai: response", "provider", provider, "model", model,

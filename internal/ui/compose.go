@@ -106,7 +106,10 @@ func draftContentFingerprint(msg model.OutgoingMessage) string {
 	msg.LocalDraftID = ""
 	msg.DraftID = ""
 	msg.SourceMessageID = ""
-	b, _ := json.Marshal(msg) // OutgoingMessage contains only JSON-safe fields.
+	b, err := json.Marshal(msg)
+	if err != nil { // OutgoingMessage contains only JSON-safe fields.
+		logging.Trace("ui: draft fingerprint", "err", err)
+	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -528,7 +531,10 @@ func (w *window) openComposeOpts(init model.OutgoingMessage, aiContext, title st
 		if win.IsMaximized() {
 			return
 		}
-		vs, _ := config.LoadViewState()
+		vs, err := config.LoadViewState()
+		if err != nil {
+			logging.Trace("ui: load view state for compose size", "err", err)
+		}
 		vs.ComposeWidth, vs.ComposeHeight = win.Width(), win.Height()
 		if err := config.SaveViewState(vs); err != nil {
 			slog.Warn("ui: save compose size", "err", err)

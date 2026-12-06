@@ -213,7 +213,11 @@ func (s *Store) RecordLocalDraftSynced(ctx context.Context, localID string, revi
 	if err != nil {
 		return fmt.Errorf("record local draft sync: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("record local draft sync: rows affected: %w", err)
+	}
+	if n == 0 {
 		return ErrNotFound
 	}
 	return nil

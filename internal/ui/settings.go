@@ -335,14 +335,20 @@ func (w *window) openSettings() {
 		sigSeeded[key] = strings.TrimSpace(seeded)
 	}
 
-	globalSig, _ := config.LoadSignature()
+	globalSig, err := config.LoadSignature()
+	if err != nil {
+		logging.Trace("ui: settings load signature", "err", err)
+	}
 	defaultHeading := ""
 	if multiAcct {
 		defaultHeading = "Default (all accounts)"
 	}
 	addSigEditor("", defaultHeading, globalSig)
 	if multiAcct {
-		overrides, _ := config.LoadAccountSignatures()
+		overrides, err := config.LoadAccountSignatures()
+		if err != nil {
+			logging.Trace("ui: settings load account signatures", "err", err)
+		}
 		for _, a := range w.deps.Accounts {
 			addSigEditor(a.Email, a.Email, overrides[a.Email])
 		}
@@ -482,7 +488,7 @@ func (w *window) openSettings() {
 		langRow.SetTitle("Language")
 		langRow.SetSubtitle("Summaries, translation, AI notes.")
 		langRow.SetModel(gtk.NewStringList(langLabels))
-		cur, _ := config.LoadPrefs()
+		cur := loadPrefs()
 		for i, l := range aiLanguages {
 			if l.value == cur.AILanguage {
 				langRow.SetSelected(uint(i))
@@ -539,12 +545,12 @@ func (w *window) openSettings() {
 	compactBtn.ConnectClicked(func() {
 		compactBtn.SetSensitive(false)
 		compactBtn.SetLabel("Compacting…")
-		before, _ := config.DBSize()
+		before := dbSize()
 		logging.Trace("ui: settings compact database", "before", before)
 		done := w.opActivity("mail", "", "Compacting the database")
 		go func() {
 			err := w.deps.Store.Vacuum(context.Background())
-			after, _ := config.DBSize()
+			after := dbSize()
 			dispatch.Main(func() {
 				compactBtn.SetLabel("Compact")
 				note := doneErr(err)
@@ -579,7 +585,7 @@ func (w *window) openSettings() {
 	retentionRow := adw.NewComboRow()
 	retentionRow.SetTitle("Keep message bodies")
 	retentionRow.SetModel(gtk.NewStringList([]string{"Forever", "1 month", "3 months", "6 months", "1 year", "2 years", "5 years"}))
-	prefs, _ := config.LoadPrefs()
+	prefs := loadPrefs()
 	for i, d := range retentionDays {
 		if d == prefs.BodyRetentionDays {
 			retentionRow.SetSelected(uint(i))
@@ -772,9 +778,31 @@ func (w *window) confirmRemoveAccount(a AccountInfo, onRemoved func()) {
 // loadConnectedTime returns the recorded sign-in moment for an account email
 // (stamped when its credential was saved) and whether one is known.
 func loadConnectedTime(email string) (time.Time, bool) {
-	times, _ := config.LoadConnectedTimes()
+	times, err := config.LoadConnectedTimes()
+	if err != nil {
+		logging.Trace("ui: load connected times", "err", err)
+	}
 	t, ok := times[email]
 	return t, ok && !t.IsZero()
+}
+
+// loadPrefs returns the preferences for display, or the defaults when they
+// cannot be read.
+func loadPrefs() config.Prefs {
+	p, err := config.LoadPrefs()
+	if err != nil {
+		logging.Trace("ui: load prefs", "err", err)
+	}
+	return p
+}
+
+// dbSize returns the database size in bytes, or 0 when it cannot be measured.
+func dbSize() int64 {
+	n, err := config.DBSize()
+	if err != nil {
+		logging.Trace("ui: measure database", "err", err)
+	}
+	return n
 }
 
 // signInAgePhrase says how long ago a sign-in happened, in the activity log's

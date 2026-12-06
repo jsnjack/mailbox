@@ -396,7 +396,11 @@ func newWindow(app *adw.Application, deps Deps) *window {
 		notified:         map[uiCacheKey]bool{},
 		userUnread:       map[string]bool{},
 	}
-	w.accountNames, _ = config.LoadAccountNames()
+	names, err := config.LoadAccountNames()
+	if err != nil {
+		logging.Trace("ui: load account names", "err", err)
+	}
+	w.accountNames = names
 	if dir, err := config.RemoteImagesDir(); err == nil {
 		w.remoteImages = remotecache.New(dir)
 	}
@@ -2476,11 +2480,18 @@ func (w *window) restoreSidebarSelection() {
 // overrides only matter with several), otherwise the active account's signature
 // (its own override, or the global default as fallback).
 func (w *window) signatureForActive() string {
+	var (
+		sig string
+		err error
+	)
 	if len(w.deps.Accounts) <= 1 {
-		sig, _ := config.LoadSignature()
-		return sig
+		sig, err = config.LoadSignature()
+	} else {
+		sig, err = config.SignatureFor(w.activeEmail)
 	}
-	sig, _ := config.SignatureFor(w.activeEmail)
+	if err != nil {
+		logging.Trace("ui: load signature", "email", w.activeEmail, "err", err)
+	}
 	return sig
 }
 
@@ -2602,7 +2613,10 @@ func (w *window) selectLabel(labelID string) {
 // launch reopens here.
 func (w *window) saveViewState() {
 	// Load-modify-save so we preserve fields written elsewhere (compose size).
-	vs, _ := config.LoadViewState()
+	vs, err := config.LoadViewState()
+	if err != nil {
+		logging.Trace("ui: load view state", "err", err)
+	}
 	vs.Folder, vs.UnreadOnly, vs.Zoom = w.current, w.unreadOnly, w.readerZoom
 	vs.OpenThread = w.openThreadID // "" when nothing is open
 	if err := config.SaveViewState(vs); err != nil {
@@ -3551,8 +3565,7 @@ func (w *window) ensureBody(ctx context.Context, m model.Message) model.MessageB
 		slog.Warn("ui: ensure body fetch", "id", m.GmailID, "err", err)
 		return body
 	}
-	body, _ = w.deps.Store.GetBody(ctx, m.RowID)
-	return body
+	return w.storedBody(ctx, m)
 }
 
 // viewMessageHeaders shows a message's raw stored headers — any message of the

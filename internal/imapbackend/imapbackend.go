@@ -181,7 +181,7 @@ func (b *Backend) dial(handler *imapclient.UnilateralDataHandler) (*imapclient.C
 			// The STARTTLS handshake does I/O, so bound it with the login deadline
 			// before it runs (the block below refreshes the deadline for LOGIN, then
 			// clears it). NewStartTLS closes the conn itself on failure.
-			_ = raw.SetDeadline(time.Now().Add(loginTimeout))
+			setDeadline(raw, time.Now().Add(loginTimeout), "starttls")
 			cl, err = imapclient.NewStartTLS(raw, opts)
 		}
 	default:
@@ -194,11 +194,11 @@ func (b *Backend) dial(handler *imapclient.UnilateralDataHandler) (*imapclient.C
 	// Bound login (greeting + LOGIN/AUTHENTICATE) with a deadline, then clear it so
 	// long-lived pooled/IDLE reads aren't affected.
 	if raw != nil {
-		_ = raw.SetDeadline(time.Now().Add(loginTimeout))
+		setDeadline(raw, time.Now().Add(loginTimeout), "login")
 	}
 	loginErr := b.cred.imapLogin(cl)
 	if raw != nil {
-		_ = raw.SetDeadline(time.Time{})
+		setDeadline(raw, time.Time{}, "clear login")
 	}
 	if loginErr != nil {
 		_ = cl.Close()
@@ -988,16 +988,22 @@ func parseBody(raw []byte) (model.MessageBody, []model.Attachment, error) {
 		}
 		switch h := part.Header.(type) {
 		case *gomail.InlineHeader:
-			ct, _, _ := h.ContentType()
+			ct, _, err := h.ContentType()
+			if err != nil {
+				logging.Trace("imapbackend: malformed content type", "value", h.Get("Content-Type"), "err", err)
+			}
 			if strings.HasPrefix(strings.ToLower(ct), "text/") {
-				data, _ := io.ReadAll(part.Body)
+				data, err := io.ReadAll(part.Body)
+				if err != nil {
+					logging.Trace("imapbackend: read text part", "type", ct, "bytes", len(data), "err", err)
+				}
 				if strings.EqualFold(ct, "text/html") {
 					body.HTML = string(data)
 				} else if body.Text == "" {
 					body.Text = string(data)
 				}
 			} else if filename, mimeType, cid, ok := attachmentPartMeta(part.Header); ok {
-				n, _ := io.Copy(io.Discard, part.Body)
+				n := discardPart(part.Body)
 				atts = append(atts, model.Attachment{
 					GmailAttID: strconv.Itoa(len(atts) + 1), Filename: filename,
 					MimeType: mimeType, SizeBytes: n, ContentID: cid,
@@ -1005,7 +1011,7 @@ func parseBody(raw []byte) (model.MessageBody, []model.Attachment, error) {
 			}
 		case *gomail.AttachmentHeader:
 			filename, ct, cid, _ := attachmentPartMeta(h)
-			n, _ := io.Copy(io.Discard, part.Body)
+			n := discardPart(part.Body)
 			// IMAP has no per-attachment id; use the ordinal so FetchAttachment can
 			// re-derive the part from a re-fetched body.
 			atts = append(atts, model.Attachment{
@@ -1017,13 +1023,31 @@ func parseBody(raw []byte) (model.MessageBody, []model.Attachment, error) {
 	return body, atts, nil
 }
 
+// discardPart reads a part to its end and returns its decoded size. A decoding
+// error is traced and the bytes read so far count.
+func discardPart(r io.Reader) int64 {
+	n, err := io.Copy(io.Discard, r)
+	if err != nil {
+		logging.Trace("imapbackend: read attachment part", "bytes", n, "err", err)
+	}
+	return n
+}
+
+// setDeadline sets a connection deadline. A failure is traced, and the
+// operation then runs without that bound.
+func setDeadline(c net.Conn, t time.Time, op string) {
+	if err := c.SetDeadline(t); err != nil {
+		logging.Trace("imapbackend: set deadline", "op", op, "err", err)
+	}
+}
+
 // attachmentPartMeta recognizes both ordinary attachments and inline binary
 // CID resources. go-message classifies Content-Disposition:inline as an
 // InlineHeader even for images; retaining it here is what lets IMAP HTML render
 // embedded logos and photos through the same cid: cache as Gmail.
 func attachmentPartMeta(h gomail.PartHeader) (filename, mimeType, contentID string, ok bool) {
-	mimeType, typeParams, _ := mime.ParseMediaType(h.Get("Content-Type"))
-	disposition, dispParams, _ := mime.ParseMediaType(h.Get("Content-Disposition"))
+	mimeType, typeParams := parseMediaType(h.Get("Content-Type"))
+	disposition, dispParams := parseMediaType(h.Get("Content-Disposition"))
 	filename = dispParams["filename"]
 	if filename == "" {
 		filename = typeParams["name"]
@@ -1032,6 +1056,16 @@ func attachmentPartMeta(h gomail.PartHeader) (filename, mimeType, contentID stri
 	ok = strings.EqualFold(disposition, "attachment") || filename != "" ||
 		(contentID != "" && !strings.HasPrefix(strings.ToLower(mimeType), "text/"))
 	return filename, mimeType, contentID, ok
+}
+
+// parseMediaType is mime.ParseMediaType for an untrusted header: a malformed
+// value is traced, and whatever it could parse is used.
+func parseMediaType(v string) (string, map[string]string) {
+	mediaType, params, err := mime.ParseMediaType(v)
+	if err != nil && v != "" {
+		logging.Trace("imapbackend: malformed media type", "value", v, "err", err)
+	}
+	return mediaType, params
 }
 
 const maxStoredHeaderBytes = 512 << 10

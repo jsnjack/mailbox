@@ -548,10 +548,18 @@ func (w *window) applyGist(accountID int64, gmailID, threadID, gist string) {
 // fireGistJS fills and reveals a message's gist card in the rendered reader
 // (no-op in the shell when the message isn't on screen). Main thread.
 func (w *window) fireGistJS(gmailID, gist string) {
-	idJSON, _ := json.Marshal(gmailID)
+	idJSON, err := json.Marshal(gmailID)
+	if err != nil {
+		logging.Trace("ui: encode gist id", "id", gmailID, "err", err)
+		return
+	}
 	// Rendered here, not in the page: the markup is built from escaped text by
 	// markdownToHTML, so what crosses over is ours rather than the model's.
-	gistJSON, _ := json.Marshal(markdownToHTML(gist))
+	gistJSON, err := json.Marshal(markdownToHTML(gist))
+	if err != nil {
+		logging.Trace("ui: encode gist", "id", gmailID, "err", err)
+		return
+	}
 	evalJS(w.webview, "window.__mbGist("+string(idJSON)+","+string(gistJSON)+");")
 }
 
@@ -774,7 +782,7 @@ func messagePreview(m model.Message) string {
 // refetched is the render goroutine's private copy of w.inlineRefetched (a
 // main-thread snapshot); marks made here are merged back on the main thread.
 func (w *window) bodyForRender(ctx context.Context, m model.Message, refetched map[string]bool) model.MessageBody {
-	body, _ := w.deps.Store.GetBody(ctx, m.RowID)
+	body := w.storedBody(ctx, m)
 	if w.needsInlineRefetch(ctx, m, body, refetched) {
 		logging.Trace("ui: inline re-fetch", "id", m.GmailID, "account", m.AccountID)
 		refetched[m.GmailID] = true
@@ -785,9 +793,18 @@ func (w *window) bodyForRender(ctx context.Context, m model.Message, refetched m
 		if err := w.deps.FetchBody(fetchCtx, m.AccountID, m.GmailID); err != nil {
 			slog.Warn("ui: inline re-fetch", "id", m.GmailID, "err", err)
 		} else {
-			body, _ = w.deps.Store.GetBody(ctx, m.RowID)
+			body = w.storedBody(ctx, m)
 		}
 		cancel()
+	}
+	return body
+}
+
+// storedBody returns m's cached body, or an empty body when it cannot be read.
+func (w *window) storedBody(ctx context.Context, m model.Message) model.MessageBody {
+	body, err := w.deps.Store.GetBody(ctx, m.RowID)
+	if err != nil {
+		logging.TraceContext(ctx, "ui: load stored body", "id", m.GmailID, "err", err)
 	}
 	return body
 }

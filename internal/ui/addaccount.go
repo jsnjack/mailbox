@@ -200,8 +200,8 @@ func (w *window) openAddAccount(prefill *addAccountPrefill) {
 	// gather builds the account config from the form.
 	gather := func() (config.IMAPAccount, config.Preset) {
 		p := current()
-		ip, _ := strconv.Atoi(strings.TrimSpace(imapPort.Text()))
-		sp, _ := strconv.Atoi(strings.TrimSpace(smtpPort.Text()))
+		ip := portValue(imapPort.Text())
+		sp := portValue(smtpPort.Text())
 		email := strings.TrimSpace(emailRow.Text())
 		login := strings.TrimSpace(username.Text())
 		if login == "" {
@@ -414,6 +414,16 @@ func (w *window) reconnectAccount(a AccountInfo) {
 	w.openAddAccount(prefill)
 }
 
+// portValue parses a port field. Text that is not a number is 0, which
+// validation rejects with a message that names the server.
+func portValue(text string) int {
+	p, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil {
+		return 0
+	}
+	return p
+}
+
 // presetForReconnect picks the provider preset to preselect when reconnecting an
 // account. Gmail (REST) is unambiguous; for IMAP it reads the stored auth kind
 // and host to land on the right preset (falling back to Other).
@@ -421,7 +431,10 @@ func presetForReconnect(a AccountInfo) string {
 	if a.Type != model.AccountIMAP {
 		return "gmail"
 	}
-	acct, ok, _ := config.LoadIMAPAccount(a.Email)
+	acct, ok, err := config.LoadIMAPAccount(a.Email)
+	if err != nil {
+		logging.Trace("ui: load imap account for reconnect", "email", a.Email, "err", err)
+	}
 	if !ok {
 		return ""
 	}

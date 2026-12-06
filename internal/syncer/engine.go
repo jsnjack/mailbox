@@ -837,6 +837,14 @@ func (e *Engine) SaveDraftLocal(ctx context.Context, accountID int64, msg model.
 	return id, nil
 }
 
+// failLocalDraft records why a draft failed to sync. The caller is already
+// returning that cause, so a failure to record it is only traced.
+func (e *Engine) failLocalDraft(ctx context.Context, d model.LocalDraft, cause error) {
+	if err := e.Store.FailLocalDraft(ctx, d.LocalID, d.Revision, cause); err != nil {
+		logging.TraceContext(ctx, "syncer: record draft sync failure", "local", d.LocalID, "cause", cause, "err", err)
+	}
+}
+
 // SweepLocalDrafts mirrors queued local edits and deletion tombstones to the
 // provider. Synced snapshots remain in SQLite as the offline-authoritative copy
 // until the user sends or discards them.
@@ -858,7 +866,7 @@ func (e *Engine) SweepLocalDrafts(ctx context.Context, b backend.Backend, accoun
 			if providerDraftID == "" && d.SourceMessageID != "" && !store.IsLocalDraftID(d.SourceMessageID) {
 				providerDraftID, err = b.FindDraftID(ctx, d.SourceMessageID)
 				if err != nil {
-					_ = e.Store.FailLocalDraft(ctx, d.LocalID, d.Revision, err)
+					e.failLocalDraft(ctx, d, err)
 					return done, err
 				}
 			}
@@ -866,7 +874,7 @@ func (e *Engine) SweepLocalDrafts(ctx context.Context, b backend.Backend, accoun
 			if d.State == store.LocalDraftDeleting {
 				if providerDraftID != "" {
 					if err := b.DeleteDraft(ctx, providerDraftID); err != nil {
-						_ = e.Store.FailLocalDraft(ctx, d.LocalID, d.Revision, err)
+						e.failLocalDraft(ctx, d, err)
 						return done, err
 					}
 				}
@@ -879,7 +887,7 @@ func (e *Engine) SweepLocalDrafts(ctx context.Context, b backend.Backend, accoun
 
 			raw, err := backend.BuildMIME(d.Message)
 			if err != nil {
-				_ = e.Store.FailLocalDraft(ctx, d.LocalID, d.Revision, err)
+				e.failLocalDraft(ctx, d, err)
 				return done, err
 			}
 			var ref model.DraftRef
@@ -889,7 +897,7 @@ func (e *Engine) SweepLocalDrafts(ctx context.Context, b backend.Backend, accoun
 				ref, err = b.SaveDraft(ctx, raw, d.Message.ThreadID)
 			}
 			if err != nil {
-				_ = e.Store.FailLocalDraft(ctx, d.LocalID, d.Revision, err)
+				e.failLocalDraft(ctx, d, err)
 				return done, err
 			}
 			if ref.DraftID == "" {

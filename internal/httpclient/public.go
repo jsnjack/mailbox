@@ -50,6 +50,26 @@ func PublicTransport(connectTimeout time.Duration) *http.Transport {
 	return tr
 }
 
+// reservedNetworks are the special-purpose ranges that the net.IP methods in
+// IsPrivateDestination do not cover.
+var reservedNetworks = mustParseCIDRs(
+	"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24",
+	"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+	"2001:2::/48", "2001:10::/28", "2001:db8::/32",
+)
+
+func mustParseCIDRs(cidrs ...string) []*net.IPNet {
+	out := make([]*net.IPNet, 0, len(cidrs))
+	for _, cidr := range cidrs {
+		_, network, err := net.ParseCIDR(cidr)
+		if err != nil {
+			panic(fmt.Sprintf("httpclient: parse reserved range %q: %v", cidr, err))
+		}
+		out = append(out, network)
+	}
+	return out
+}
+
 // IsPrivateDestination reports whether an IP is unsuitable for an untrusted
 // outbound URL.
 func IsPrivateDestination(ip net.IP) bool {
@@ -57,12 +77,7 @@ func IsPrivateDestination(ip net.IP) bool {
 		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
 		return true
 	}
-	for _, cidr := range []string{
-		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24",
-		"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
-		"2001:2::/48", "2001:10::/28", "2001:db8::/32",
-	} {
-		_, network, _ := net.ParseCIDR(cidr)
+	for _, network := range reservedNetworks {
 		if network.Contains(ip) {
 			return true
 		}

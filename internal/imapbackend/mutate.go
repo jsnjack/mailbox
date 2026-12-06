@@ -344,7 +344,7 @@ func (b *Backend) smtpConnect(ctx context.Context) (*smtp.Client, func(), error)
 		return nil, nil, fmt.Errorf("smtp dial %s: %w", addr, err)
 	}
 	if deadline, ok := opCtx.Deadline(); ok {
-		_ = raw.SetDeadline(deadline)
+		setDeadline(raw, deadline, "smtp connect")
 	}
 	stopWatch := context.AfterFunc(opCtx, func() { _ = raw.Close() })
 	cc := &countingConn{Conn: raw, stats: b.stats}
@@ -393,7 +393,7 @@ func (b *Backend) smtpConnect(ctx context.Context) (*smtp.Client, func(), error)
 	cancel()
 	sessionCtx, cancelSession := context.WithTimeout(ctx, pooledOpTimeout)
 	if deadline, ok := sessionCtx.Deadline(); ok {
-		_ = raw.SetDeadline(deadline)
+		setDeadline(raw, deadline, "smtp session")
 	}
 	stopSession := context.AfterFunc(sessionCtx, func() { _ = raw.Close() })
 	cleanup := func() {
@@ -427,7 +427,7 @@ func ambiguousSMTPDataError(err error) error {
 
 // appendToSent files a sent message in the Sent folder (best-effort).
 func (b *Backend) appendToSent(msg []byte) {
-	_ = b.withConn(context.Background(), func(c *conn) error {
+	err := b.withConn(context.Background(), func(c *conn) error {
 		if err := b.ensureFolders(c); err != nil {
 			return err
 		}
@@ -444,6 +444,9 @@ func (b *Backend) appendToSent(msg []byte) {
 		}
 		return nil
 	})
+	if err != nil {
+		logging.Trace("imapbackend: append to sent", "account", b.cfg.Email, "err", err)
+	}
 }
 
 // appendMessage APPENDs msg to a mailbox with the given flags.
@@ -566,7 +569,7 @@ func attachmentBytes(raw []byte, idx int) ([]byte, error) {
 				return io.ReadAll(part.Body)
 			}
 		}
-		_, _ = io.Copy(io.Discard, part.Body)
+		discardPart(part.Body)
 	}
 	return nil, fmt.Errorf("imap: attachment %d not found", idx)
 }

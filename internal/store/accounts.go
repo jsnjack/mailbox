@@ -170,7 +170,9 @@ func (s *Store) DeleteAccount(ctx context.Context, accountID int64) error {
 			if err != nil {
 				return fmt.Errorf("delete message rows: %w", err)
 			}
-			n, _ = res.RowsAffected()
+			if n, err = res.RowsAffected(); err != nil {
+				return fmt.Errorf("count deleted message rows: %w", err)
+			}
 			return nil
 		})
 		if err != nil {

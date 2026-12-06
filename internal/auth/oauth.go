@@ -142,7 +142,9 @@ func loginWithConfig(ctx context.Context, conf *oauth2.Config, fallback func(str
 		logging.TraceContext(ctx, "auth: oauth state validated", "hasCode", true)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-		_, _ = w.Write([]byte("<html><body>Signed in. You can close this tab and return to mailbox.</body></html>"))
+		if _, err := w.Write([]byte("<html><body>Signed in. You can close this tab and return to mailbox.</body></html>")); err != nil {
+			logging.TraceContext(ctx, "auth: write callback page", "err", err)
+		}
 		publish(result{code: code})
 	})
 
@@ -155,7 +157,9 @@ func loginWithConfig(ctx context.Context, conf *oauth2.Config, fallback func(str
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			logging.TraceContext(ctx, "auth: stop loopback server", "err", err)
+		}
 	}()
 
 	go func() {
