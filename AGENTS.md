@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> See [AGENTS.universal.md](./AGENTS.universal.md) and [AGENTS.go.md](./AGENTS.go.md) for universal conventions.
+> See [AGENTS.universal.md](./AGENTS.universal.md), [AGENTS.go.md](./AGENTS.go.md) and [AGENTS.gtk.md](./AGENTS.gtk.md) for the shared conventions; [.golangci.yml](./.golangci.yml) is the shared lint config.
 > Refresh: `make standards`
 
 ---
@@ -271,4 +271,4 @@ start. **Every meaningful action and code-path branch must emit a trace log.**
 - Add no CGO flags of your own: any extra flag changes the build cache key of every cgo package, so mailbox would stop sharing the compiled gotk4 bindings with the other GTK apps. WebKitGTK 2.54.0 briefly needed `-DENABLE_POINTER_LOCK=1`; 2.54.2 includes the pointer-lock header unconditionally.
 - The Makefile is Linux-only (`CGO_ENABLED=1`); the standards cross-compile targets are intentionally dropped.
 - FTS5 is written explicitly by the store (not via triggers) because searchable text spans two tables.
-- GTK binding versions (gotk4, gotk4-adwaita, gotk4-webkitgtk, `golang.org/x/sync`) follow the shared "GTK binding set" in `AGENTS.go.md`; change them only together with the other GTK apps. The WebView method is `LoadHtml` (gotk4 lowercases acronyms), not `LoadHTML`.
+- GTK binding versions (gotk4, gotk4-adwaita, gotk4-webkitgtk, `golang.org/x/sync`) follow the shared "GTK binding set" in `AGENTS.gtk.md`; change them only together with the other GTK apps. The WebView method is `LoadHtml` (gotk4 lowercases acronyms), not `LoadHTML`.

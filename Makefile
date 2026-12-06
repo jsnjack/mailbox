@@ -76,11 +76,13 @@ agents-size:
 check: fmt vet build test lint agents-size
 	@echo "==> make check: all green"
 
+# --fail keeps an HTTP error page from replacing a convention file.
+STANDARDS_URL := https://raw.githubusercontent.com/jsnjack/standards/master
+STANDARDS     := AGENTS.universal.md AGENTS.go.md AGENTS.gtk.md .golangci.yml
 standards:
-	curl -sL https://raw.githubusercontent.com/jsnjack/standards/master/AGENTS.universal.md \
-	    -o AGENTS.universal.md
-	curl -sL https://raw.githubusercontent.com/jsnjack/standards/master/AGENTS.go.md \
-	    -o AGENTS.go.md
+	@for f in $(STANDARDS); do \
+	  curl -fsSL "$(STANDARDS_URL)/$$f" -o "$$f.tmp" && mv "$$f.tmp" "$$f" || { rm -f "$$f.tmp"; exit 1; }; \
+	done
 
 bin/$(BINARY): version
 	go build $(LDFLAGS) -o bin/$(BINARY) ./cmd/mailbox
