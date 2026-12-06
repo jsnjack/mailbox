@@ -1,5 +1,6 @@
 BINARY  := mailbox
 PKG     := ./...
+RELEASE_BRANCH := main
 VERSION := 0.0.0
 MONOVA  := $(shell which monova 2> /dev/null)
 # version.go is package main, so the linker symbol is main.Version (not the full
@@ -17,6 +18,9 @@ export PATH := $(PATH):$(shell go env GOPATH)/bin
 # This is a cgo/GTK app: it links against system GTK4/WebKit via pkg-config and
 # cannot cross-compile trivially. Build Linux-only with cgo enabled.
 export CGO_ENABLED := 1
+
+# check and release depend on their prerequisites running in the listed order.
+.NOTPARALLEL:
 
 version:
 ifdef MONOVA
@@ -113,12 +117,22 @@ release-artifacts: build rpm
 	@find rpmbuild/RPMS -name 'mailbox-$(RPMVERSION)-*.rpm' ! -name '*debug*' -exec cp {} $(DIST)/ \;
 	@echo "==> release artifacts in $(DIST)/:"; ls -1 $(DIST)
 
-# release builds the artifacts, then publishes a GitHub release tagged v<version>
-# (monova) with grm, uploading the tarball + RPM. grm gets-or-creates the release
-# (so a re-run resumes a partial upload) and authenticates with its configured
-# token (`grm set token …`). Push the commit you want tagged first.
-release: release-artifacts
-	@command -v grm >/dev/null 2>&1 || { echo "grm required: grm install jsnjack/grm"; exit 1; }
+# grm tags the commit that origin's release branch points to, so a release
+# from a dirty or unpushed checkout would publish different code.
+release-preflight:
+	@command -v grm >/dev/null 2>&1 || { echo "grm is not installed. Install it from https://github.com/jsnjack/grm"; exit 1; }
+	@test -z "$$(git status --porcelain)" || { echo "Commit your changes before make release."; exit 1; }
+	@test "$$(git branch --show-current)" = "$(RELEASE_BRANCH)" || { echo "Switch to $(RELEASE_BRANCH) before make release."; exit 1; }
+	@test "$$(git rev-parse HEAD)" = "$$(git ls-remote origin refs/heads/$(RELEASE_BRANCH) | cut -f1)" || { echo "Push this commit to origin/$(RELEASE_BRANCH) before make release."; exit 1; }
+
+# release publishes a GitHub release tagged v<version> (monova) with grm,
+# uploading the tarball + RPM. grm gets-or-creates the release (so a re-run
+# resumes a partial upload) and authenticates with its configured token
+# (`grm set token …`). The second preflight catches files that check
+# reformatted or regenerated.
+release: release-preflight check
+	$(MAKE) release-preflight
+	$(MAKE) release-artifacts
 	@args=""; for f in $(DIST)/*.tar.gz $(DIST)/*.rpm; do args="$$args -f $$f"; done; \
 	  echo "==> grm release jsnjack/$(BINARY)$$args -t v$(RPMVERSION)"; \
 	  grm release jsnjack/$(BINARY) $$args -t "v$(RPMVERSION)"
@@ -127,4 +141,4 @@ release: release-artifacts
 clean:
 	rm -rf bin/ rpmbuild/ $(DIST) $(BINARY)
 
-.PHONY: version build run rpm test test-ui vet fmt lint check agents-size standards release release-artifacts clean
+.PHONY: version build run rpm test test-ui vet fmt lint check agents-size standards release release-artifacts release-preflight clean
