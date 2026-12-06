@@ -1,18 +1,21 @@
 ---
 name: verify
-description: Drive the mailbox GTK app in a throwaway sandbox to verify a change end-to-end — build, launch under Xvfb with copied live data, drive the flow, screenshot. Use after any change to product code (ui, sync, backend, auth, store).
+description: Drive the mailbox GTK app in a throwaway sandbox to verify a change end-to-end — build, launch through scripts/headless-gui.sh with copied live data, drive the flow, screenshot. Use after any change to product code (ui, sync, backend, auth, store).
 ---
 
 # Verify mailbox changes live
 
 The app is verified in a sandbox (per AGENTS.md): a copy of the live DB +
-config under temp XDG dirs, a fresh Xvfb display, and a distinct app id so it
-never touches a running real instance. It shares the session DBus, so keyring
-tokens and the AI key still resolve — real Gmail fetches work. Never wrap it in
-`dbus-run-session`: a second bus on the shared `/run/user/$UID` starts a second
+config under temp XDG dirs, and a distinct app id so it never touches a running
+real instance. It runs through `HEADLESS_DESKTOP_BUS=1 scripts/headless-gui.sh`,
+which gives it a private Xvfb display, in-memory GSettings and stub link
+launchers but keeps the desktop's session bus, so keyring tokens and the AI key
+still resolve — real Gmail fetches work. Never start `dbus-run-session` or
+Xvfb by hand: a second bus on the shared `/run/user/$UID` starts a second
 document portal, which unmounts the desktop's `/run/user/$UID/doc`, and every
 Flatpak app then fails to start. For GTK tests use `make smoke`, and for any
-GUI command that needs no keyring use `scripts/headless-gui.sh`.
+other GUI command that needs no keyring use `scripts/headless-gui.sh` without
+`HEADLESS_DESKTOP_BUS`.
 
 ## Recipe
 
@@ -21,28 +24,31 @@ make build                       # bin/mailbox (cgo cached after first build)
 SB=$(mktemp -d)/sandbox && mkdir -p $SB/{data,config,cache}
 cp -r ~/.local/share/mailbox $SB/data/mailbox
 cp -r ~/.config/mailbox   $SB/config/mailbox
+cp /tmp/mailbox.log $SB/real-mailbox.log 2>/dev/null  # --trace below truncates it
 
-Xvfb :77 -screen 0 1400x900x24 &   # pick a free display
 sbx_stop                           # ALWAYS, before every launch — see Gotchas
 
-mkdir -p $SB/stubs   # a clicked link or attachment must not open on the desktop
-for c in xdg-open gio gnome-www-browser x-www-browser sensible-browser firefox epiphany; do
-  printf '#!/bin/sh\necho "%s $*" >>"%s/opened.log"\n' "$c" "$SB" > $SB/stubs/$c; chmod +x $SB/stubs/$c
-done
-
-env -u WAYLAND_DISPLAY PATH=$SB/stubs:$PATH BROWSER=$SB/stubs/xdg-open \
+# $SB/x11 records the private display, its X authority file and the log of
+# links the stub launchers were asked to open.
+HEADLESS_DESKTOP_BUS=1 HEADLESS_SCREEN=1400x900 \
 XDG_DATA_HOME=$SB/data XDG_CONFIG_HOME=$SB/config XDG_CACHE_HOME=$SB/cache \
-DISPLAY=:77 GDK_BACKEND=x11 GSK_RENDERER=cairo \
 MAILBOX_APP_ID=com.jsnjack.mailbox.sandbox MAILBOX_DEMO=1 \
 MAILBOX_OPEN_FIRST=1 MAILBOX_WIN_SIZE=1400x900 \
-./bin/mailbox --trace > $SB/stdout.log 2>&1 &
+scripts/headless-gui.sh sh -c '
+  printf "DISPLAY=%s\nXAUTHORITY=%s\nOPENED=%s\n" \
+    "$DISPLAY" "$XAUTHORITY" "${BROWSER%/bin/*}/opened.log" >"$1/x11"
+  exec ./bin/mailbox --trace' sh "$SB" > $SB/stdout.log 2>&1 &
 ```
 
-- Evidence: `DISPLAY=:77 import -window root shot.png` (ImageMagick; no
-  xdotool on this machine — drive via test hooks + DB state, not synthetic input).
+- Evidence: `(set -a; . $SB/x11; import -window root shot.png)` (ImageMagick;
+  no xdotool on this machine — drive via test hooks + DB state, not synthetic
+  input). The subshell keeps the sandbox's display out of your shell.
+- Links the app tried to open are in the file `OPENED` names in `$SB/x11`; it
+  is removed when the app exits.
 - `/tmp/mailbox.log` is the trace (truncated each start — including by the
-  sandbox, so a real session's log is lost once the sandbox launches).
-  `grep` it for the code path you changed; every branch traces.
+  sandbox, which is why the recipe copies the real session's log first; the
+  app has no `--trace-file` yet). `grep` it for the code path you changed;
+  every branch traces.
 
 ## Useful hooks
 
@@ -63,7 +69,8 @@ MAILBOX_OPEN_FIRST=1 MAILBOX_WIN_SIZE=1400x900 \
 ## Driving the UI (no xdotool on this machine)
 
 python3-Xlib with XTEST works for clicks/keys/typing — see the drive.py pattern
-(fake_input KeyPress/ButtonPress against DISPLAY=:77). Hard-won gotchas:
+(fake_input KeyPress/ButtonPress against the display in `$SB/x11`, with its
+`XAUTHORITY`). Hard-won gotchas:
 
 - Xvfb has NO window manager → X input focus is PointerRoot: **keys go to the
   window under the pointer**, not the newest window. Move/click the pointer
@@ -132,5 +139,5 @@ python3-Xlib with XTEST works for clicks/keys/typing — see the drive.py patter
   relaunching. If ZZZ doesn't appear, you are screenshotting a stale instance —
   every before/after comparison you made since the last rebuild is void.
 
-- The sandbox truncates `/tmp/mailbox.log`; if you need the real session's
-  trace, copy it before launching.
+- The sandbox truncates `/tmp/mailbox.log`; the real session's trace is in
+  `$SB/real-mailbox.log` if the recipe's copy step ran before the launch.
