@@ -39,7 +39,10 @@ func TestMessageGists(t *testing.T) {
 	if err := s.SetMessageGist(ctx, acc, "m1", "updated"); err != nil {
 		t.Fatalf("SetMessageGist m1 update: %v", err)
 	}
-	got, _ = s.MessageGists(ctx, acc, []string{"m1"})
+	got, err = s.MessageGists(ctx, acc, []string{"m1"})
+	if err != nil {
+		t.Fatalf("MessageGists after update: %v", err)
+	}
 	if got["m1"] != "updated" {
 		t.Fatalf("after update m1 = %q, want %q", got["m1"], "updated")
 	}

@@ -51,7 +51,10 @@ func TestEnsureDirs(t *testing.T) {
 		t.Fatalf("EnsureDirs: %v", err)
 	}
 	for _, fn := range []func() (string, error){ConfigDir, DataDir, AttachmentsDir, RemoteImagesDir} {
-		dir, _ := fn()
+		dir, err := fn()
+		if err != nil {
+			t.Fatalf("resolve dir: %v", err)
+		}
 		fi, err := os.Stat(dir)
 		if err != nil || !fi.IsDir() {
 			t.Fatalf("expected dir %q to exist: %v", dir, err)

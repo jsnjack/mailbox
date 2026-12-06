@@ -73,16 +73,40 @@ func startMemServer(t *testing.T) (host string, port int) {
 		InsecureAuth: true, // tests dial plaintext
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
+	return serveIMAP(t, srv)
+}
+
+// serveIMAP serves srv on a loopback port until the test ends and returns the
+// address to dial.
+func serveIMAP(t *testing.T, srv *imapserver.Server) (host string, port int) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ = strconv.Atoi(p)
-	return h, port
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		// Serve returns nil once the cleanup closes the listener; log anything
+		// else, which the cleanup waits for so the log lands inside the test.
+		if err := srv.Serve(ln); err != nil {
+			t.Logf("imap server stopped: %v", err)
+		}
+	}()
+	t.Cleanup(func() {
+		_ = srv.Close()
+		_ = ln.Close()
+		<-served
+	})
+	host, p, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		t.Fatalf("split listener address: %v", err)
+	}
+	port, err = strconv.Atoi(p)
+	if err != nil {
+		t.Fatalf("parse listener port %q: %v", p, err)
+	}
+	return host, port
 }
 
 func TestIMAPBackendReadPath(t *testing.T) {
@@ -252,14 +276,7 @@ func TestIMAPIncremental(t *testing.T) {
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(p)
+	h, port := serveIMAP(t, srv)
 
 	b := New(Config{Host: h, Port: port, Security: SecurityNone, Username: "alice@example.com", Email: "alice@example.com"}, 1, PasswordAuth("alice@example.com", "secret"))
 	t.Cleanup(b.Close)
@@ -397,14 +414,7 @@ func TestIMAPThreading(t *testing.T) {
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(p)
+	h, port := serveIMAP(t, srv)
 
 	b := New(Config{Host: h, Port: port, Security: SecurityNone, Username: "alice@example.com", Email: "alice@example.com"}, 1, PasswordAuth("alice@example.com", "secret"))
 	t.Cleanup(b.Close)
@@ -488,7 +498,11 @@ func TestIMAPMutations(t *testing.T) {
 	}
 	id := ids[0]
 
-	if m, _ := b.FetchMetadata(ctx, id); !m.IsUnread {
+	m, err := b.FetchMetadata(ctx, id)
+	if err != nil {
+		t.Fatalf("FetchMetadata: %v", err)
+	}
+	if !m.IsUnread {
 		t.Fatal("message should start unread")
 	}
 
@@ -496,7 +510,11 @@ func TestIMAPMutations(t *testing.T) {
 	if err := b.ApplyLabels(ctx, []string{id}, nil, []string{model.LabelUnread}); err != nil {
 		t.Fatalf("ApplyLabels mark-read: %v", err)
 	}
-	if m, _ := b.FetchMetadata(ctx, id); m.IsUnread {
+	m, err = b.FetchMetadata(ctx, id)
+	if err != nil {
+		t.Fatalf("FetchMetadata after mark-read: %v", err)
+	}
+	if m.IsUnread {
 		t.Error("still unread after mark-read")
 	}
 
@@ -504,7 +522,11 @@ func TestIMAPMutations(t *testing.T) {
 	if err := b.ApplyLabels(ctx, []string{id}, []string{model.LabelStarred}, nil); err != nil {
 		t.Fatalf("ApplyLabels star: %v", err)
 	}
-	if m, _ := b.FetchMetadata(ctx, id); !m.IsStarred {
+	m, err = b.FetchMetadata(ctx, id)
+	if err != nil {
+		t.Fatalf("FetchMetadata after star: %v", err)
+	}
+	if !m.IsStarred {
 		t.Error("not starred after star")
 	}
 
@@ -512,7 +534,11 @@ func TestIMAPMutations(t *testing.T) {
 	if err := b.Delete(ctx, []string{id}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if ids2, _ := b.SearchIDs(ctx, "", 0); len(ids2) != 0 {
+	ids2, err := b.SearchIDs(ctx, "", 0)
+	if err != nil {
+		t.Fatalf("SearchIDs after delete: %v", err)
+	}
+	if len(ids2) != 0 {
 		t.Errorf("after delete: %d messages remain, want 0", len(ids2))
 	}
 }
@@ -562,11 +588,7 @@ func TestIMAPConcurrentFetch(t *testing.T) {
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(p)
+	h, port := serveIMAP(t, srv)
 
 	b := New(Config{Host: h, Port: port, Security: SecurityNone, Username: "alice@example.com", Email: "alice@example.com"}, 1, PasswordAuth("alice@example.com", "secret"))
 	t.Cleanup(b.Close)
@@ -617,11 +639,7 @@ func TestIMAPCloseBarrier(t *testing.T) {
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(p)
+	h, port := serveIMAP(t, srv)
 
 	b := New(Config{Host: h, Port: port, Security: SecurityNone, Username: "alice@example.com", Email: "alice@example.com"}, 4, PasswordAuth("alice@example.com", "secret"))
 	ctx := context.Background()
@@ -637,7 +655,11 @@ func TestIMAPCloseBarrier(t *testing.T) {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
-			_, _ = b.FetchMetadata(ctx, id) // error after Close is expected, not a panic
+			// An error after Close is expected, not a panic. wg.Wait below keeps
+			// this log inside the test.
+			if _, err := b.FetchMetadata(ctx, id); err != nil {
+				t.Logf("FetchMetadata racing Close: %v", err)
+			}
 		}(ids[i%len(ids)])
 	}
 	b.Close()
@@ -749,11 +771,7 @@ func TestFetchMetadataBatch(t *testing.T) {
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(p)
+	h, port := serveIMAP(t, srv)
 
 	b := New(Config{Host: h, Port: port, Security: SecurityNone, Username: "alice@example.com", Email: "alice@example.com"}, 1, PasswordAuth("alice@example.com", "secret"))
 	t.Cleanup(b.Close)

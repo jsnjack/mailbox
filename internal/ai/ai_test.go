@@ -367,7 +367,10 @@ func TestLoadConfigAndOverrides(t *testing.T) {
 	}
 
 	t.Setenv("MAILBOX_AI_MODEL", "claude-x")
-	cfg, _ = LoadConfig(path)
+	cfg, err = LoadConfig(path)
+	if err != nil {
+		t.Fatalf("load with env override: %v", err)
+	}
 	if cfg.Model != "claude-x" {
 		t.Fatalf("env override not applied: %+v", cfg)
 	}
@@ -512,7 +515,10 @@ func TestSaveConfigModelsRoundTrip(t *testing.T) {
 
 	// The env override pins a single model with no fallbacks.
 	t.Setenv("MAILBOX_AI_MODEL", "pinned")
-	got, _ = LoadConfig(path)
+	got, err = LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig with env override: %v", err)
+	}
 	if list := got.ModelList(); len(list) != 1 || list[0] != "pinned" {
 		t.Fatalf("env override ModelList = %#v", list)
 	}
@@ -549,7 +555,10 @@ func TestSaveConfigChainRoundTrip(t *testing.T) {
 	}
 
 	t.Setenv("MAILBOX_AI_MODEL", "pinned")
-	got, _ = LoadConfig(path)
+	got, err = LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig with env override: %v", err)
+	}
 	if chain := got.ResolvedChain(); len(chain) != 1 || chain[0].Model != "pinned" {
 		t.Fatalf("env pin over chain = %+v", chain)
 	}

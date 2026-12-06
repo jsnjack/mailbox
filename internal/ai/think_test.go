@@ -88,10 +88,19 @@ func TestReasoningSuppressedByDefault(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var got map[string]any
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, _ := io.ReadAll(r.Body)
-				_ = json.Unmarshal(body, &got)
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Errorf("read request body: %v", err)
+					return
+				}
+				if err := json.Unmarshal(body, &got); err != nil {
+					t.Errorf("decode request body: %v", err)
+					return
+				}
 				w.Header().Set("Content-Type", "text/event-stream")
-				_, _ = w.Write([]byte("data: [DONE]\n"))
+				if _, err := w.Write([]byte("data: [DONE]\n")); err != nil {
+					t.Errorf("write response: %v", err)
+				}
 			}))
 			defer srv.Close()
 

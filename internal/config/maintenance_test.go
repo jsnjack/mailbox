@@ -35,15 +35,21 @@ func TestClearAttachmentsCache(t *testing.T) {
 	if freed != 150 {
 		t.Fatalf("freed = %d, want 150", freed)
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
-		t.Fatalf("cache not empty after clear: %d entries", len(entries))
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("cache not empty after clear: %d entries, err=%v", len(entries), err)
 	}
 }
 
 func TestClearMailCacheIncludesNestedRemoteImages(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(t.TempDir(), "cache"))
-	attachments, _ := AttachmentsDir()
-	remote, _ := RemoteImagesDir()
+	attachments, err := AttachmentsDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := RemoteImagesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(attachments, "aa"), 0o700); err != nil {
 		t.Fatal(err)
 	}

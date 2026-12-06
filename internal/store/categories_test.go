@@ -49,7 +49,10 @@ func TestMessageCategories(t *testing.T) {
 	if err := s.SetMessageCategory(ctx, acc, "m1", "Receipt"); err != nil {
 		t.Fatalf("SetMessageCategory m1 update: %v", err)
 	}
-	got, _ = s.MessageCategories(ctx, acc, []string{"m1"})
+	got, err = s.MessageCategories(ctx, acc, []string{"m1"})
+	if err != nil {
+		t.Fatalf("MessageCategories after update: %v", err)
+	}
 	if got["m1"] != "Receipt" {
 		t.Fatalf("after update m1 = %q, want %q", got["m1"], "Receipt")
 	}
@@ -61,7 +64,10 @@ func TestMessageCategories(t *testing.T) {
 	if err := s.ClearMessageCategory(ctx, acc, "m1"); err != nil {
 		t.Fatalf("ClearMessageCategory m1: %v", err)
 	}
-	got, _ = s.MessageCategories(ctx, acc, []string{"m1", "m2"})
+	got, err = s.MessageCategories(ctx, acc, []string{"m1", "m2"})
+	if err != nil {
+		t.Fatalf("MessageCategories after clear m1: %v", err)
+	}
 	if _, ok := got["m1"]; ok {
 		t.Fatalf("m1 should be cleared, got %q", got["m1"])
 	}
@@ -73,7 +79,10 @@ func TestMessageCategories(t *testing.T) {
 	if err := s.ClearCategories(ctx, acc); err != nil {
 		t.Fatalf("ClearCategories: %v", err)
 	}
-	got, _ = s.MessageCategories(ctx, acc, []string{"m1", "m2"})
+	got, err = s.MessageCategories(ctx, acc, []string{"m1", "m2"})
+	if err != nil {
+		t.Fatalf("MessageCategories after ClearCategories: %v", err)
+	}
 	if len(got) != 0 {
 		t.Fatalf("after clear, got %v, want empty", got)
 	}

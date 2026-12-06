@@ -39,7 +39,10 @@ func TestCopyFile(t *testing.T) {
 	if err := copyFile(src, dst); err != nil {
 		t.Fatalf("copyFile overwrite: %v", err)
 	}
-	got, _ = os.ReadFile(dst)
+	got, err = os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("overwrite mismatch: got %q want %q", got, want)
 	}

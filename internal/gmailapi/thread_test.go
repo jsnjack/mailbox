@@ -23,7 +23,9 @@ func TestGetThreadMetadata(t *testing.T) {
 			t.Error("metadataHeaders missing")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":"t1","messages":[{"id":"m1","threadId":"t1"},{"id":"m2","threadId":"t1"}]}`)
+		if _, err := io.WriteString(w, `{"id":"t1","messages":[{"id":"m1","threadId":"t1"},{"id":"m2","threadId":"t1"}]}`); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 

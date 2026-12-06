@@ -46,7 +46,10 @@ END:VCALENDAR
 	if ev.UID != "abc123@google.com" || ev.Sequence != 2 {
 		t.Fatalf("UID/Sequence = %q/%d", ev.UID, ev.Sequence)
 	}
-	ams, _ := time.LoadLocation("Europe/Amsterdam")
+	ams, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
 	want := time.Date(2026, 7, 10, 14, 0, 0, 0, ams)
 	if !ev.Start.Equal(want) {
 		t.Fatalf("Start = %v, want %v", ev.Start, want)

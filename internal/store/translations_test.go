@@ -37,7 +37,11 @@ func TestTranslations(t *testing.T) {
 	if _, ok := got["m2"]; ok {
 		t.Fatalf("m2 should be absent, got %q", got["m2"])
 	}
-	if fr, _ := s.Translations(ctx, acc, []string{"m1"}, "French"); fr["m1"] != "<p>Bonjour</p>" {
+	fr, err := s.Translations(ctx, acc, []string{"m1"}, "French")
+	if err != nil {
+		t.Fatalf("Translations French: %v", err)
+	}
+	if fr["m1"] != "<p>Bonjour</p>" {
 		t.Fatalf("m1 French = %q, want %q", fr["m1"], "<p>Bonjour</p>")
 	}
 
@@ -45,7 +49,10 @@ func TestTranslations(t *testing.T) {
 	if err := s.SetTranslation(ctx, acc, "m1", "English", "<p>Hi</p>"); err != nil {
 		t.Fatalf("SetTranslation m1 update: %v", err)
 	}
-	got, _ = s.Translations(ctx, acc, []string{"m1"}, "English")
+	got, err = s.Translations(ctx, acc, []string{"m1"}, "English")
+	if err != nil {
+		t.Fatalf("Translations after update: %v", err)
+	}
 	if got["m1"] != "<p>Hi</p>" {
 		t.Fatalf("after update m1 = %q, want %q", got["m1"], "<p>Hi</p>")
 	}

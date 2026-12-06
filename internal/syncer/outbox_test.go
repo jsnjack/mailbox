@@ -120,8 +120,8 @@ func TestEnqueueSendUndoWindow(t *testing.T) {
 	if got := be.draftDeletes.Load(); got != 1 {
 		t.Fatalf("source draft deleted %d times, want 1", got)
 	}
-	if left, _ := s.ListSendableOutbox(ctx, acct, maxOutboxAttempts, base.Add(6*time.Second).Unix()); len(left) != 0 {
-		t.Fatalf("outbox has %d sendable after send, want 0", len(left))
+	if left, err := s.ListSendableOutbox(ctx, acct, maxOutboxAttempts, base.Add(6*time.Second).Unix()); err != nil || len(left) != 0 {
+		t.Fatalf("outbox has %d sendable after send (err %v), want 0", len(left), err)
 	}
 
 	// A recipient-less message is rejected synchronously, not queued.
@@ -264,7 +264,10 @@ func TestSweepOutboxHoldsUnconfirmedDelivery(t *testing.T) {
 	if got := be.sends.Load(); got != 1 {
 		t.Fatalf("Send called %d times after reconciliation miss, want still 1", got)
 	}
-	pending, _ = s.ListPendingOutbox(ctx, acct, time.Now().Unix())
+	pending, err = s.ListPendingOutbox(ctx, acct, time.Now().Unix())
+	if err != nil {
+		t.Fatalf("ListPendingOutbox after reconciliation miss: %v", err)
+	}
 	if len(pending) != 1 || pending[0].State != "uncertain" {
 		t.Fatalf("pending after reconciliation miss = %+v, want uncertain", pending)
 	}

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"net"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -99,14 +97,7 @@ func startSearchServer(t *testing.T) *Backend {
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev2: {}},
 	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close(); _ = ln.Close() })
-	h, p, _ := net.SplitHostPort(ln.Addr().String())
-	port, _ := strconv.Atoi(p)
+	h, port := serveIMAP(t, srv)
 
 	b := New(Config{Host: h, Port: port, Security: SecurityNone, Username: "alice@example.com", Email: "alice@example.com"}, 1, PasswordAuth("alice@example.com", "secret"))
 	t.Cleanup(b.Close)

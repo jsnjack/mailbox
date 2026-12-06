@@ -32,13 +32,20 @@ func TestOutboxLifecycle(t *testing.T) {
 	if err := s.MarkOutboxFailed(ctx, it.ID, "network down"); err != nil {
 		t.Fatalf("MarkOutboxFailed: %v", err)
 	}
-	items, _ = s.ListSendableOutbox(ctx, acc, 5, nowT)
+	items, err = s.ListSendableOutbox(ctx, acc, 5, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox after failure: %v", err)
+	}
 	if len(items) != 1 || items[0].Attempts != 1 || items[0].LastError != "network down" {
 		t.Fatalf("after failure: %+v", items)
 	}
 
 	// Beyond the attempt cap it is no longer sendable.
-	if items, _ := s.ListSendableOutbox(ctx, acc, 1, nowT); len(items) != 0 {
+	items, err = s.ListSendableOutbox(ctx, acc, 1, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox at cap: %v", err)
+	}
+	if len(items) != 0 {
 		t.Fatalf("expected none sendable at cap, got %d", len(items))
 	}
 
@@ -46,7 +53,11 @@ func TestOutboxLifecycle(t *testing.T) {
 	if err := s.MarkOutboxSent(ctx, it.ID); err != nil {
 		t.Fatalf("MarkOutboxSent: %v", err)
 	}
-	if items, _ := s.ListSendableOutbox(ctx, acc, 5, nowT); len(items) != 0 {
+	items, err = s.ListSendableOutbox(ctx, acc, 5, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox after send: %v", err)
+	}
+	if len(items) != 0 {
 		t.Fatalf("expected empty outbox after send, got %d", len(items))
 	}
 }
@@ -65,15 +76,26 @@ func TestOutboxUndoWindow(t *testing.T) {
 	}
 
 	// During the window: not sendable, not counted as pending.
-	if items, _ := s.ListSendableOutbox(ctx, acc, 5, nowT); len(items) != 0 {
+	items, err := s.ListSendableOutbox(ctx, acc, 5, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox in window: %v", err)
+	}
+	if len(items) != 0 {
 		t.Fatalf("in-window sendable = %d, want 0", len(items))
 	}
-	if n, _ := s.CountPendingOutbox(ctx, acc, nowT); n != 0 {
+	n, err := s.CountPendingOutbox(ctx, acc, nowT)
+	if err != nil {
+		t.Fatalf("CountPendingOutbox in window: %v", err)
+	}
+	if n != 0 {
 		t.Fatalf("in-window pending = %d, want 0", n)
 	}
 
 	// After the window: sendable, and carries its draft id for post-send cleanup.
-	got, _ := s.ListSendableOutbox(ctx, acc, 5, nowT+5)
+	got, err := s.ListSendableOutbox(ctx, acc, 5, nowT+5)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox after window: %v", err)
+	}
 	if len(got) != 1 {
 		t.Fatalf("post-window sendable = %d, want 1", len(got))
 	}
@@ -85,7 +107,11 @@ func TestOutboxUndoWindow(t *testing.T) {
 	if ok, err := s.DeleteOutbox(ctx, id); err != nil || !ok {
 		t.Fatalf("delete = %v, %v; want cancelled", ok, err)
 	}
-	if got, _ := s.ListSendableOutbox(ctx, acc, 5, nowT+5); len(got) != 0 {
+	got, err = s.ListSendableOutbox(ctx, acc, 5, nowT+5)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox after undo: %v", err)
+	}
+	if len(got) != 0 {
 		t.Fatalf("after undo sendable = %d, want 0", len(got))
 	}
 }
@@ -99,7 +125,10 @@ func TestOutboxClaimVsDiscard(t *testing.T) {
 	acc := seedAccount(t, s)
 
 	// Claim wins: discard after a claim reports not-cancelled.
-	id, _ := s.EnqueueOutbox(ctx, acc, "t1", "", []byte("a"), 0)
+	id, err := s.EnqueueOutbox(ctx, acc, "t1", "", []byte("a"), 0)
+	if err != nil {
+		t.Fatalf("EnqueueOutbox t1: %v", err)
+	}
 	if ok, err := s.ClaimOutbox(ctx, id); err != nil || !ok {
 		t.Fatalf("claim = %v, %v; want claimed", ok, err)
 	}
@@ -108,7 +137,10 @@ func TestOutboxClaimVsDiscard(t *testing.T) {
 	}
 
 	// Discard wins: claim after a discard reports not-claimed.
-	id2, _ := s.EnqueueOutbox(ctx, acc, "t2", "", []byte("b"), 0)
+	id2, err := s.EnqueueOutbox(ctx, acc, "t2", "", []byte("b"), 0)
+	if err != nil {
+		t.Fatalf("EnqueueOutbox t2: %v", err)
+	}
 	if ok, err := s.DeleteOutbox(ctx, id2); err != nil || !ok {
 		t.Fatalf("discard = %v, %v; want cancelled", ok, err)
 	}
@@ -121,7 +153,10 @@ func TestOutboxClaimVsDiscard(t *testing.T) {
 	if err := s.FailInterruptedSends(ctx, acc); err != nil {
 		t.Fatalf("fail interrupted: %v", err)
 	}
-	sendable, _ := s.ListSendableOutbox(ctx, acc, 5, nowT)
+	sendable, err := s.ListSendableOutbox(ctx, acc, 5, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox after recovery: %v", err)
+	}
 	if len(sendable) != 1 || sendable[0].ID != id {
 		t.Fatalf("after recovery sendable = %+v, want the interrupted row", sendable)
 	}
@@ -146,7 +181,10 @@ func TestOutboxPendingRequeueAndDelete(t *testing.T) {
 	}
 
 	// Drive one item past the retry cap; it stays pending and visible.
-	stuck, _ := s.ListPendingOutbox(ctx, acc, nowT)
+	stuck, err := s.ListPendingOutbox(ctx, acc, nowT)
+	if err != nil {
+		t.Fatalf("ListPendingOutbox: %v", err)
+	}
 	for i := 0; i < maxStuck; i++ {
 		if err := s.MarkOutboxFailed(ctx, stuck[0].ID, "boom"); err != nil {
 			t.Fatalf("mark failed: %v", err)
@@ -161,7 +199,11 @@ func TestOutboxPendingRequeueAndDelete(t *testing.T) {
 		t.Fatalf("ListPendingOutbox = %d (err %v), want 2", len(pending), err)
 	}
 	// The stuck item is excluded from the sendable set but still listed pending.
-	if sendable, _ := s.ListSendableOutbox(ctx, acc, maxStuck, nowT); len(sendable) != 1 {
+	sendable, err := s.ListSendableOutbox(ctx, acc, maxStuck, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox: %v", err)
+	}
+	if len(sendable) != 1 {
 		t.Fatalf("sendable = %d, want 1 (stuck one excluded)", len(sendable))
 	}
 
@@ -169,7 +211,11 @@ func TestOutboxPendingRequeueAndDelete(t *testing.T) {
 	if err := s.RequeueOutbox(ctx, stuck[0].ID); err != nil {
 		t.Fatalf("RequeueOutbox: %v", err)
 	}
-	if sendable, _ := s.ListSendableOutbox(ctx, acc, maxStuck, nowT); len(sendable) != 2 {
+	sendable, err = s.ListSendableOutbox(ctx, acc, maxStuck, nowT)
+	if err != nil {
+		t.Fatalf("ListSendableOutbox after requeue: %v", err)
+	}
+	if len(sendable) != 2 {
 		t.Fatalf("after requeue, sendable = %d, want 2", len(sendable))
 	}
 
@@ -177,7 +223,11 @@ func TestOutboxPendingRequeueAndDelete(t *testing.T) {
 	if ok, err := s.DeleteOutbox(ctx, stuck[0].ID); err != nil || !ok {
 		t.Fatalf("DeleteOutbox = %v, %v; want cancelled", ok, err)
 	}
-	if n, _ := s.CountPendingOutbox(ctx, acc, nowT); n != 1 {
+	n, err := s.CountPendingOutbox(ctx, acc, nowT)
+	if err != nil {
+		t.Fatalf("CountPendingOutbox after delete: %v", err)
+	}
+	if n != 1 {
 		t.Fatalf("after delete, count = %d, want 1", n)
 	}
 }

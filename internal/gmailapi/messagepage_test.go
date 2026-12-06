@@ -27,7 +27,9 @@ func TestListMessageIDsPagePassesOpaqueCursor(t *testing.T) {
 			t.Errorf("maxResults = %q", got)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"messages":[{"id":"m1"},{"id":"m2"}],"nextPageToken":"opaque-next"}`)
+		if _, err := io.WriteString(w, `{"messages":[{"id":"m1"},{"id":"m2"}],"nextPageToken":"opaque-next"}`); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 

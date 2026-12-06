@@ -32,7 +32,10 @@ func TestThreadSummary(t *testing.T) {
 	if err := s.SetThreadSummary(ctx, acc, "t1", "t1|m1|m2|m3", "• updated"); err != nil {
 		t.Fatalf("SetThreadSummary update: %v", err)
 	}
-	fp, sum, _, _ = s.ThreadSummary(ctx, acc, "t1")
+	fp, sum, _, err = s.ThreadSummary(ctx, acc, "t1")
+	if err != nil {
+		t.Fatalf("ThreadSummary after update: %v", err)
+	}
 	if fp != "t1|m1|m2|m3" || sum != "• updated" {
 		t.Fatalf("after update got (%q, %q)", fp, sum)
 	}
@@ -62,10 +65,18 @@ func TestDeleteMessageClearsAICaches(t *testing.T) {
 		t.Fatalf("DeleteMessages: %v", err)
 	}
 
-	if tr, _ := s.Translations(ctx, acc, []string{"g1"}, "English"); len(tr) != 0 {
+	tr, err := s.Translations(ctx, acc, []string{"g1"}, "English")
+	if err != nil {
+		t.Fatalf("Translations: %v", err)
+	}
+	if len(tr) != 0 {
 		t.Fatalf("translation should be gone, got %v", tr)
 	}
-	if _, _, ok, _ := s.ThreadSummary(ctx, acc, "th1"); ok {
+	_, _, ok, err := s.ThreadSummary(ctx, acc, "th1")
+	if err != nil {
+		t.Fatalf("ThreadSummary: %v", err)
+	}
+	if ok {
 		t.Fatalf("thread summary should be gone")
 	}
 }
@@ -103,16 +114,32 @@ func TestClearAINotes(t *testing.T) {
 	if n != 3 {
 		t.Fatalf("rows cleared = %d, want 3", n)
 	}
-	if _, _, ok, _ := s.ThreadSummary(ctx, acc, "th1"); ok {
+	_, _, ok, err := s.ThreadSummary(ctx, acc, "th1")
+	if err != nil {
+		t.Fatalf("ThreadSummary: %v", err)
+	}
+	if ok {
 		t.Fatalf("thread summary should be gone")
 	}
-	if g, _ := s.MessageGists(ctx, acc, []string{"g1"}); len(g) != 0 {
+	g, err := s.MessageGists(ctx, acc, []string{"g1"})
+	if err != nil {
+		t.Fatalf("MessageGists: %v", err)
+	}
+	if len(g) != 0 {
 		t.Fatalf("gist should be gone, got %v", g)
 	}
-	if a, ok, _ := s.Analysis(ctx, acc, "g1"); ok {
+	a, ok, err := s.Analysis(ctx, acc, "g1")
+	if err != nil {
+		t.Fatalf("Analysis: %v", err)
+	}
+	if ok {
 		t.Fatalf("analysis should be gone, got %q", a)
 	}
-	if tr, _ := s.Translations(ctx, acc, []string{"g1"}, "English"); len(tr) != 1 {
+	tr, err := s.Translations(ctx, acc, []string{"g1"}, "English")
+	if err != nil {
+		t.Fatalf("Translations: %v", err)
+	}
+	if len(tr) != 1 {
 		t.Fatalf("translation should survive, got %v", tr)
 	}
 

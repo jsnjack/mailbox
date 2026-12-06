@@ -22,7 +22,10 @@ func TestTransportSetsUserAgent(t *testing.T) {
 	})
 	tr := &Transport{Base: base}
 
-	req, _ := http.NewRequest("GET", "http://example.com", nil)
+	req, err := http.NewRequest("GET", "http://example.com", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
 	if _, err := tr.RoundTrip(req); err != nil {
 		t.Fatalf("RoundTrip: %v", err)
 	}
@@ -43,7 +46,10 @@ func TestTransportKeepsExistingUserAgent(t *testing.T) {
 	})
 	tr := &Transport{Base: base}
 
-	req, _ := http.NewRequest("GET", "http://example.com", nil)
+	req, err := http.NewRequest("GET", "http://example.com", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
 	req.Header.Set("User-Agent", "custom-agent/1.0")
 	if _, err := tr.RoundTrip(req); err != nil {
 		t.Fatalf("RoundTrip: %v", err)

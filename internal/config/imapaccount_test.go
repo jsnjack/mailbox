@@ -29,8 +29,8 @@ func TestIMAPAccountRoundTrip(t *testing.T) {
 	if err := DeleteIMAPAccount("me@fastmail.com"); err != nil {
 		t.Fatalf("DeleteIMAPAccount: %v", err)
 	}
-	if _, ok, _ := LoadIMAPAccount("me@fastmail.com"); ok {
-		t.Fatal("account still present after delete")
+	if _, ok, err := LoadIMAPAccount("me@fastmail.com"); err != nil || ok {
+		t.Fatalf("account still present after delete: ok=%v err=%v", ok, err)
 	}
 }
 

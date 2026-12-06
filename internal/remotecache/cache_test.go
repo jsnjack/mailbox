@@ -13,7 +13,9 @@ func TestCacheDownloadsOnceThenWorksOffline(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nimage"))
+		if _, err := w.Write([]byte("\x89PNG\r\n\x1a\nimage")); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 	c := NewWithClient(t.TempDir(), srv.Client())
@@ -34,7 +36,9 @@ func TestCacheDownloadsOnceThenWorksOffline(t *testing.T) {
 func TestCacheRejectsHTMLDisguisedAsImage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("<!doctype html><script>alert(1)</script>"))
+		if _, err := w.Write([]byte("<!doctype html><script>alert(1)</script>")); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 	c := NewWithClient(t.TempDir(), srv.Client())
@@ -49,7 +53,9 @@ func TestCacheRejectsHTMLDisguisedAsImage(t *testing.T) {
 func TestKeyMatchesWhereGetStoresTheURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nimage"))
+		if _, err := w.Write([]byte("\x89PNG\r\n\x1a\nimage")); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 	c := NewWithClient(t.TempDir(), srv.Client())

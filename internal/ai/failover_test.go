@@ -174,8 +174,8 @@ func TestFailoverCircuitBreakerSkipsCoolingEntry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stream after recovery: %v", err)
 	}
-	if got, _ := collect(t, ch); got != "recovered" {
-		t.Fatalf("got %q, want the recovered primary", got)
+	if got, err := collect(t, ch); err != nil || got != "recovered" {
+		t.Fatalf("got %q, %v; want the recovered primary", got, err)
 	}
 }
 

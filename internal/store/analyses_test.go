@@ -32,7 +32,11 @@ func TestAnalysis(t *testing.T) {
 	if err := s.SetAnalysis(ctx, acc, "m1", "Suspicious."); err != nil {
 		t.Fatalf("SetAnalysis update: %v", err)
 	}
-	if a, _, _ := s.Analysis(ctx, acc, "m1"); a != "Suspicious." {
+	a, _, err = s.Analysis(ctx, acc, "m1")
+	if err != nil {
+		t.Fatalf("Analysis after update: %v", err)
+	}
+	if a != "Suspicious." {
 		t.Fatalf("after update = %q", a)
 	}
 }
@@ -56,7 +60,11 @@ func TestDeleteMessageClearsAnalysis(t *testing.T) {
 	if err := s.DeleteMessages(ctx, acc, []string{"g1"}); err != nil {
 		t.Fatalf("DeleteMessages: %v", err)
 	}
-	if _, ok, _ := s.Analysis(ctx, acc, "g1"); ok {
+	_, ok, err := s.Analysis(ctx, acc, "g1")
+	if err != nil {
+		t.Fatalf("Analysis: %v", err)
+	}
+	if ok {
 		t.Fatalf("analysis should be gone after delete")
 	}
 }

@@ -70,12 +70,15 @@ func TestMessagesMissingHTML(t *testing.T) {
 	}
 
 	// Re-fetching a candidate (UpsertBody stamps version 2) removes it from the set.
-	row, _ := s.GetMessage(ctx, acc, "legacy-textonly")
+	row, err := s.GetMessage(ctx, acc, "legacy-textonly")
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
 	if err := s.UpsertBody(ctx, model.MessageBody{MessageRowID: row.RowID, Text: "plain", HTML: "<p>recovered</p>"}); err != nil {
 		t.Fatalf("re-fetch: %v", err)
 	}
-	if after, _ := s.MessagesMissingHTML(ctx, acc, 10); len(after) != 1 || after[0] != "legacy-textonly-old" {
-		t.Fatalf("after re-fetch got %v, want [legacy-textonly-old]", after)
+	if after, err := s.MessagesMissingHTML(ctx, acc, 10); err != nil || len(after) != 1 || after[0] != "legacy-textonly-old" {
+		t.Fatalf("after re-fetch got %v (err %v), want [legacy-textonly-old]", after, err)
 	}
 }
 
@@ -328,8 +331,8 @@ func TestUpsertMessageIsIdempotent(t *testing.T) {
 	if id1 != id2 {
 		t.Fatalf("rowid changed: %d != %d", id1, id2)
 	}
-	if n, _ := s.CountByLabel(ctx, acc, "UNREAD"); n != 0 {
-		t.Fatalf("UNREAD count = %d, want 0 after relabel", n)
+	if n, err := s.CountByLabel(ctx, acc, "UNREAD"); err != nil || n != 0 {
+		t.Fatalf("UNREAD count = %d (err %v), want 0 after relabel", n, err)
 	}
 	got, err := s.GetMessage(ctx, acc, "m1")
 	if err != nil {
@@ -362,8 +365,8 @@ func TestSearchMultiWordAndPrefix(t *testing.T) {
 		}
 	}
 	// A term that doesn't match.
-	if res, _ := s.Search(ctx, acc, "zzz", 10); len(res) != 0 {
-		t.Fatalf("expected no match for zzz, got %d", len(res))
+	if res, err := s.Search(ctx, acc, "zzz", 10); err != nil || len(res) != 0 {
+		t.Fatalf("expected no match for zzz, got %d (err %v)", len(res), err)
 	}
 	// Special characters must not break the query (quotes/parens).
 	if _, err := s.Search(ctx, acc, `"(weird] query`, 10); err != nil {
@@ -400,8 +403,8 @@ func TestCountUnreadByLabel(t *testing.T) {
 	if n, err := s.CountUnreadByLabel(ctx, acc, "INBOX"); err != nil || n != 2 {
 		t.Fatalf("INBOX unread = %d (err %v), want 2", n, err)
 	}
-	if n, _ := s.CountUnreadByLabel(ctx, acc, "SENT"); n != 1 {
-		t.Fatalf("SENT unread = %d, want 1", n)
+	if n, err := s.CountUnreadByLabel(ctx, acc, "SENT"); err != nil || n != 1 {
+		t.Fatalf("SENT unread = %d (err %v), want 1", n, err)
 	}
 }
 
@@ -465,19 +468,19 @@ func TestModifyLabels(t *testing.T) {
 	if !got.IsStarred {
 		t.Fatal("expected starred after adding STARRED")
 	}
-	if n, _ := s.CountByLabel(ctx, acc, "UNREAD"); n != 0 {
-		t.Fatalf("UNREAD count = %d, want 0", n)
+	if n, err := s.CountByLabel(ctx, acc, "UNREAD"); err != nil || n != 0 {
+		t.Fatalf("UNREAD count = %d (err %v), want 0", n, err)
 	}
-	if n, _ := s.CountByLabel(ctx, acc, "STARRED"); n != 1 {
-		t.Fatalf("STARRED count = %d, want 1", n)
+	if n, err := s.CountByLabel(ctx, acc, "STARRED"); err != nil || n != 1 {
+		t.Fatalf("STARRED count = %d (err %v), want 1", n, err)
 	}
 
 	// Archive (remove INBOX).
 	if err := s.ModifyLabels(ctx, acc, "m1", nil, []string{"INBOX"}); err != nil {
 		t.Fatalf("archive: %v", err)
 	}
-	if n, _ := s.CountByLabel(ctx, acc, "INBOX"); n != 0 {
-		t.Fatalf("INBOX count = %d, want 0 after archive", n)
+	if n, err := s.CountByLabel(ctx, acc, "INBOX"); err != nil || n != 0 {
+		t.Fatalf("INBOX count = %d (err %v), want 0 after archive", n, err)
 	}
 }
 
@@ -500,16 +503,16 @@ func TestModifyLabelsBatch(t *testing.T) {
 	if err := s.ModifyLabelsBatch(ctx, acc, []string{"m1", "m2", "m3", "gone"}, nil, []string{"INBOX"}); err != nil {
 		t.Fatalf("ModifyLabelsBatch: %v", err)
 	}
-	if n, _ := s.CountByLabel(ctx, acc, "INBOX"); n != 0 {
-		t.Fatalf("INBOX count = %d, want 0 after batch archive", n)
+	if n, err := s.CountByLabel(ctx, acc, "INBOX"); err != nil || n != 0 {
+		t.Fatalf("INBOX count = %d (err %v), want 0 after batch archive", n, err)
 	}
 
 	// Derived flags are recomputed per message: mark all read + star in one batch.
 	if err := s.ModifyLabelsBatch(ctx, acc, []string{"m1", "m2", "m3"}, []string{"STARRED"}, []string{"UNREAD"}); err != nil {
 		t.Fatalf("ModifyLabelsBatch (star): %v", err)
 	}
-	if ids, _ := s.UnreadIDsByLabel(ctx, acc, "STARRED"); len(ids) != 0 {
-		t.Fatalf("expected none unread, got %d", len(ids))
+	if ids, err := s.UnreadIDsByLabel(ctx, acc, "STARRED"); err != nil || len(ids) != 0 {
+		t.Fatalf("expected none unread, got %d (err %v)", len(ids), err)
 	}
 	for _, id := range []string{"m1", "m2", "m3"} {
 		m, err := s.GetMessage(ctx, acc, id)
@@ -554,12 +557,12 @@ func TestMarkLabelRead(t *testing.T) {
 	if err := s.MarkLabelReadLocal(ctx, acc, "INBOX"); err != nil {
 		t.Fatalf("MarkLabelReadLocal: %v", err)
 	}
-	if ids, _ := s.UnreadIDsByLabel(ctx, acc, "INBOX"); len(ids) != 0 {
-		t.Fatalf("expected 0 unread in INBOX after mark-read, got %d", len(ids))
+	if ids, err := s.UnreadIDsByLabel(ctx, acc, "INBOX"); err != nil || len(ids) != 0 {
+		t.Fatalf("expected 0 unread in INBOX after mark-read, got %d (err %v)", len(ids), err)
 	}
 	// The non-INBOX unread message is untouched.
-	if n, _ := s.CountByLabel(ctx, acc, "UNREAD"); n != 1 {
-		t.Fatalf("UNREAD count = %d, want 1 (the non-INBOX message)", n)
+	if n, err := s.CountByLabel(ctx, acc, "UNREAD"); err != nil || n != 1 {
+		t.Fatalf("UNREAD count = %d (err %v), want 1 (the non-INBOX message)", n, err)
 	}
 }
 
@@ -588,8 +591,8 @@ func TestSearchSubjectAndBody(t *testing.T) {
 		t.Fatalf("subject search: res=%d err=%v", len(res), err)
 	}
 	// Not found by a body-only term yet.
-	if res, _ := s.Search(ctx, acc, "asparagus", 10); len(res) != 0 {
-		t.Fatalf("expected no match before body indexed, got %d", len(res))
+	if res, err := s.Search(ctx, acc, "asparagus", 10); err != nil || len(res) != 0 {
+		t.Fatalf("expected no match before body indexed, got %d (err %v)", len(res), err)
 	}
 
 	if err := s.UpsertBody(ctx, model.MessageBody{MessageRowID: rowID,

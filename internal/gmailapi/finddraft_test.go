@@ -19,11 +19,15 @@ func TestFindDraftIDChargesPerPage(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Query().Get("pageToken") == "" {
 			// Page 1: no match, points to page 2.
-			_, _ = io.WriteString(w, `{"drafts":[{"id":"d1","message":{"id":"m1"}}],"nextPageToken":"p2"}`)
+			if _, err := io.WriteString(w, `{"drafts":[{"id":"d1","message":{"id":"m1"}}],"nextPageToken":"p2"}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 			return
 		}
 		// Page 2: the match.
-		_, _ = io.WriteString(w, `{"drafts":[{"id":"d2","message":{"id":"target"}}]}`)
+		if _, err := io.WriteString(w, `{"drafts":[{"id":"d2","message":{"id":"target"}}]}`); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 

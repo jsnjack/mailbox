@@ -37,7 +37,10 @@ func TestModifyLabelsBatchAndEnqueue(t *testing.T) {
 	if err := s.FailPendingLabelOp(ctx, ops[0].ID, context.DeadlineExceeded); err != nil {
 		t.Fatal(err)
 	}
-	ops, _ = s.PendingLabelOps(ctx, acct, 10)
+	ops, err = s.PendingLabelOps(ctx, acct, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ops[0].Attempts != 1 || ops[0].LastError == "" {
 		t.Fatalf("failed op = %+v", ops[0])
 	}

@@ -54,8 +54,12 @@ func TestSnoozeLifecycle(t *testing.T) {
 		t.Fatalf("SnoozedThreads = %+v, %v", sn, err)
 	}
 	// Not due yet.
-	if due, _ := s.DueSnoozes(ctx, time.Now().Unix()); len(due) != 0 {
-		t.Fatalf("due before wake time = %+v, want none", due)
+	early, err := s.DueSnoozes(ctx, time.Now().Unix())
+	if err != nil {
+		t.Fatalf("DueSnoozes before wake time: %v", err)
+	}
+	if len(early) != 0 {
+		t.Fatalf("due before wake time = %+v, want none", early)
 	}
 	// Due once the clock passes the wake time.
 	due, err := s.DueSnoozes(ctx, future+1)
@@ -73,7 +77,11 @@ func TestSnoozeLifecycle(t *testing.T) {
 	if err := s.UnsnoozeThread(ctx, acc, "snoozed"); err != nil {
 		t.Fatalf("unsnooze: %v", err)
 	}
-	if sn, _ := s.SnoozedThreads(ctx, acc); len(sn) != 0 {
+	sn, err = s.SnoozedThreads(ctx, acc)
+	if err != nil {
+		t.Fatalf("SnoozedThreads after unsnooze: %v", err)
+	}
+	if len(sn) != 0 {
 		t.Fatalf("snoozed after unsnooze = %+v, want none", sn)
 	}
 	if n := inbox(); n != 2 {
@@ -111,14 +119,26 @@ func TestSnoozeWokeTag(t *testing.T) {
 	}
 
 	// Announced once: no longer due, so the sweeper won't re-notify every pass.
-	if due, _ := s.DueSnoozes(ctx, time.Now().Unix()); len(due) != 0 {
+	due, err = s.DueSnoozes(ctx, time.Now().Unix())
+	if err != nil {
+		t.Fatalf("DueSnoozes after notify: %v", err)
+	}
+	if len(due) != 0 {
 		t.Fatalf("due after notify = %+v, want none", due)
 	}
 	// Dropped from the Snoozed folder and its count — it's back in the inbox.
-	if sn, _ := s.SnoozedThreads(ctx, acc); len(sn) != 0 {
+	sn, err := s.SnoozedThreads(ctx, acc)
+	if err != nil {
+		t.Fatalf("SnoozedThreads after notify: %v", err)
+	}
+	if len(sn) != 0 {
 		t.Fatalf("SnoozedThreads after notify = %+v, want none", sn)
 	}
-	if n, _ := s.SnoozedCount(ctx, acc); n != 0 {
+	n, err := s.SnoozedCount(ctx, acc)
+	if err != nil {
+		t.Fatalf("SnoozedCount after notify: %v", err)
+	}
+	if n != 0 {
 		t.Fatalf("SnoozedCount after notify = %d, want 0", n)
 	}
 	// The row lingers so the inbox listing can flag where the thread came from.
@@ -136,7 +156,11 @@ func TestSnoozeWokeTag(t *testing.T) {
 	if err != nil || len(out) != 0 {
 		t.Fatalf("ListThreadsByLabel after re-snooze = %+v, %v, want none (hidden again)", out, err)
 	}
-	if due, _ := s.DueSnoozes(ctx, time.Now().Unix()); len(due) != 0 {
+	due, err = s.DueSnoozes(ctx, time.Now().Unix())
+	if err != nil {
+		t.Fatalf("DueSnoozes after re-snooze: %v", err)
+	}
+	if len(due) != 0 {
 		t.Fatalf("due right after re-snooze = %+v, want none", due)
 	}
 }

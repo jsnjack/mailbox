@@ -171,7 +171,11 @@ func TestReconcileAdoptsRemoteSnooze(t *testing.T) {
 		t.Fatalf("adopted rows = %v, %v", snoozed, err)
 	}
 	// Idempotent: a second pass changes nothing.
-	if changed, _ = m.Reconcile(ctx, acct); changed {
+	changed, err = m.Reconcile(ctx, acct)
+	if err != nil {
+		t.Fatalf("second reconcile: %v", err)
+	}
+	if changed {
 		t.Fatal("second reconcile must be a no-op")
 	}
 }
@@ -201,7 +205,11 @@ func TestReconcileCancelsOnInbox(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("reconcile = %v, %v", changed, err)
 	}
-	if n, _ := s.SnoozedCount(ctx, acct); n != 0 {
+	n, err := s.SnoozedCount(ctx, acct)
+	if err != nil {
+		t.Fatalf("SnoozedCount: %v", err)
+	}
+	if n != 0 {
 		t.Fatalf("snoozed count after cancel = %d", n)
 	}
 	<-engine.StopAccount(acct)
@@ -231,10 +239,17 @@ func TestReconcilePushesLocalSnooze(t *testing.T) {
 	if _, err := m.Reconcile(ctx, acct); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if n, _ := s.SnoozedCount(ctx, acct); n != 1 {
+	n, err := s.SnoozedCount(ctx, acct)
+	if err != nil {
+		t.Fatalf("SnoozedCount: %v", err)
+	}
+	if n != 1 {
 		t.Fatal("pre-mirror snooze must survive reconciliation, not be cancelled")
 	}
-	rows, _ := s.ListSnoozes(ctx, acct)
+	rows, err := s.ListSnoozes(ctx, acct)
+	if err != nil {
+		t.Fatalf("ListSnoozes: %v", err)
+	}
 	if len(rows) != 1 || !rows[0].Mirrored {
 		t.Fatalf("pushed row must be marked mirrored: %+v", rows)
 	}
@@ -315,7 +330,10 @@ func TestWakeDueRestoresEverywhere(t *testing.T) {
 	if woke := m.WakeDue(ctx, time.Now()); woke != 1 {
 		t.Fatalf("woke = %d, want 1", woke)
 	}
-	due, _ := s.DueSnoozes(ctx, time.Now().Unix())
+	due, err := s.DueSnoozes(ctx, time.Now().Unix())
+	if err != nil {
+		t.Fatalf("DueSnoozes: %v", err)
+	}
 	if len(due) != 0 {
 		t.Fatal("row must be marked notified")
 	}

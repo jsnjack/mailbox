@@ -31,7 +31,7 @@ func TestAccountNamesRoundTrip(t *testing.T) {
 	if err := SaveAccountName("a@x.com", "   "); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if got, _ := LoadAccountNames(); len(got) != 1 || got["a@x.com"] != "" {
-		t.Fatalf("after clear = %+v, want only b@x.com", got)
+	if got, err := LoadAccountNames(); err != nil || len(got) != 1 || got["a@x.com"] != "" {
+		t.Fatalf("after clear = %+v err=%v, want only b@x.com", got, err)
 	}
 }

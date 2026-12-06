@@ -29,8 +29,8 @@ func TestSignatureRoundTrip(t *testing.T) {
 	if err := SaveSignature(""); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if s, _ := LoadSignature(); s != "" {
-		t.Fatalf("after clear = %q, want empty", s)
+	if s, err := LoadSignature(); err != nil || s != "" {
+		t.Fatalf("after clear = %q err=%v, want empty", s, err)
 	}
 }
 
@@ -41,19 +41,19 @@ func TestPerAccountSignature(t *testing.T) {
 	if err := SaveSignature("global sig"); err != nil {
 		t.Fatalf("SaveSignature: %v", err)
 	}
-	if s, _ := SignatureFor("a@x.com"); s != "global sig" {
-		t.Fatalf("fallback = %q, want global sig", s)
+	if s, err := SignatureFor("a@x.com"); err != nil || s != "global sig" {
+		t.Fatalf("fallback = %q err=%v, want global sig", s, err)
 	}
 
 	// A per-account signature overrides the global default for that account only.
 	if err := SaveAccountSignature("a@x.com", "alice sig"); err != nil {
 		t.Fatalf("SaveAccountSignature: %v", err)
 	}
-	if s, _ := SignatureFor("a@x.com"); s != "alice sig" {
-		t.Fatalf("a@x.com = %q, want alice sig", s)
+	if s, err := SignatureFor("a@x.com"); err != nil || s != "alice sig" {
+		t.Fatalf("a@x.com = %q err=%v, want alice sig", s, err)
 	}
-	if s, _ := SignatureFor("b@x.com"); s != "global sig" {
-		t.Fatalf("b@x.com = %q, want global fallback", s)
+	if s, err := SignatureFor("b@x.com"); err != nil || s != "global sig" {
+		t.Fatalf("b@x.com = %q err=%v, want global fallback", s, err)
 	}
 
 	// Clearing a per-account signature (blank) removes the override, so the
@@ -61,7 +61,7 @@ func TestPerAccountSignature(t *testing.T) {
 	if err := SaveAccountSignature("a@x.com", ""); err != nil {
 		t.Fatalf("SaveAccountSignature clear: %v", err)
 	}
-	if s, _ := SignatureFor("a@x.com"); s != "global sig" {
-		t.Fatalf("a@x.com after clear = %q, want global fallback", s)
+	if s, err := SignatureFor("a@x.com"); err != nil || s != "global sig" {
+		t.Fatalf("a@x.com after clear = %q err=%v, want global fallback", s, err)
 	}
 }

@@ -139,24 +139,24 @@ func TestDeleteAccount(t *testing.T) {
 		t.Fatalf("GetAccountByID(drop): got %v, want ErrNotFound", err)
 	}
 	// Its messages cascaded away, and its FTS rows with them (no orphan hits).
-	if got, _ := s.ListByLabel(ctx, drop, "INBOX", 50, 0); len(got) != 0 {
-		t.Fatalf("dropped account still has %d messages", len(got))
+	if got, err := s.ListByLabel(ctx, drop, "INBOX", 50, 0); err != nil || len(got) != 0 {
+		t.Fatalf("dropped account still has %d messages (err %v)", len(got), err)
 	}
-	if hits, _ := s.Search(ctx, drop, "dropme", 50); len(hits) != 0 {
-		t.Fatalf("dropped account still has %d FTS hits", len(hits))
+	if hits, err := s.Search(ctx, drop, "dropme", 50); err != nil || len(hits) != 0 {
+		t.Fatalf("dropped account still has %d FTS hits (err %v)", len(hits), err)
 	}
 	// The other account is untouched (rows and FTS intact).
-	if got, _ := s.ListByLabel(ctx, keep, "INBOX", 50, 0); len(got) != 1 {
-		t.Fatalf("kept account has %d messages, want 1", len(got))
+	if got, err := s.ListByLabel(ctx, keep, "INBOX", 50, 0); err != nil || len(got) != 1 {
+		t.Fatalf("kept account has %d messages (err %v), want 1", len(got), err)
 	}
-	if hits, _ := s.Search(ctx, keep, "keeper", 50); len(hits) != 1 {
-		t.Fatalf("kept account has %d FTS hits, want 1", len(hits))
+	if hits, err := s.Search(ctx, keep, "keeper", 50); err != nil || len(hits) != 1 {
+		t.Fatalf("kept account has %d FTS hits (err %v), want 1", len(hits), err)
 	}
 	if err := s.CompleteAccountCleanup(ctx, "drop@example.com"); err != nil {
 		t.Fatalf("CompleteAccountCleanup: %v", err)
 	}
-	if cleanups, _ := s.PendingAccountCleanups(ctx); len(cleanups) != 0 {
-		t.Fatalf("completed cleanup remains: %+v", cleanups)
+	if cleanups, err := s.PendingAccountCleanups(ctx); err != nil || len(cleanups) != 0 {
+		t.Fatalf("completed cleanup remains: %+v (err %v)", cleanups, err)
 	}
 }
 
@@ -173,8 +173,8 @@ func TestReaddingAccountCancelsPendingCleanup(t *testing.T) {
 	if _, err := s.UpsertAccount(ctx, model.Account{Email: "again@example.com", Type: model.AccountIMAP}); err != nil {
 		t.Fatal(err)
 	}
-	if cleanups, _ := s.PendingAccountCleanups(ctx); len(cleanups) != 0 {
-		t.Fatalf("re-added account still queued for cleanup: %+v", cleanups)
+	if cleanups, err := s.PendingAccountCleanups(ctx); err != nil || len(cleanups) != 0 {
+		t.Fatalf("re-added account still queued for cleanup: %+v (err %v)", cleanups, err)
 	}
 }
 

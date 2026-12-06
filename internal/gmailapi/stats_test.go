@@ -56,7 +56,9 @@ func TestStallWatchdogCancelsMidBodyStall(t *testing.T) {
 	hangCh := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("first chunk"))
+		if _, err := w.Write([]byte("first chunk")); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 		w.(http.Flusher).Flush()
 		<-hangCh // then go silent
 	}))
@@ -78,7 +80,10 @@ func TestStallWatchdogAllowsSlowProgress(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		for i := 0; i < chunks; i++ {
-			_, _ = w.Write([]byte("chunk"))
+			if _, err := w.Write([]byte("chunk")); err != nil {
+				t.Errorf("write response: %v", err)
+				return
+			}
 			w.(http.Flusher).Flush()
 			time.Sleep(100 * time.Millisecond) // total 800ms ≫ 300ms stall bound
 		}
@@ -97,7 +102,9 @@ func TestStallWatchdogAllowsSlowProgress(t *testing.T) {
 // The transport still counts response bytes into Stats.
 func TestCountingTransportCountsBytes(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("0123456789"))
+		if _, err := w.Write([]byte("0123456789")); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 
@@ -107,8 +114,11 @@ func TestCountingTransportCountsBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
 	if len(b) != 10 {
 		t.Fatalf("read %d bytes, want 10", len(b))
 	}

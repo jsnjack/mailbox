@@ -61,7 +61,11 @@ func TestAttachmentsRoundTrip(t *testing.T) {
 	if err := s.ReplaceAttachments(ctx, rowID, atts[:1], nil); err != nil {
 		t.Fatalf("re-replace: %v", err)
 	}
-	if got, _ := s.ListAttachments(ctx, rowID); len(got) != 1 {
+	got, err = s.ListAttachments(ctx, rowID)
+	if err != nil {
+		t.Fatalf("ListAttachments after replace: %v", err)
+	}
+	if len(got) != 1 {
 		t.Fatalf("after replace got %d, want 1", len(got))
 	} else if got[0].SHA256 != "deadbeef" || got[0].DiskPath != "/cache/de/deadbeef.pdf" {
 		t.Fatalf("replacement lost cached download: %+v", got[0])
@@ -71,7 +75,11 @@ func TestAttachmentsRoundTrip(t *testing.T) {
 	if err := s.ReplaceAttachments(ctx, rowID, []model.Attachment{changedIdentity}, nil); err != nil {
 		t.Fatalf("replace changed identity: %v", err)
 	}
-	if got, _ := s.ListAttachments(ctx, rowID); len(got) != 1 || got[0].DiskPath != "" || got[0].SHA256 != "" {
+	got, err = s.ListAttachments(ctx, rowID)
+	if err != nil {
+		t.Fatalf("ListAttachments after identity change: %v", err)
+	}
+	if len(got) != 1 || got[0].DiskPath != "" || got[0].SHA256 != "" {
 		t.Fatalf("changed attachment identity reused cached bytes: %+v", got)
 	}
 	if err := s.ReplaceAttachments(ctx, rowID, atts[:1], nil); err != nil {
