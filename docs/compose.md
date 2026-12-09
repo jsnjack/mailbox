@@ -129,7 +129,17 @@ someone else's mail.
 ## The AI-reply popover
 
 The reader's AI-reply popover contains only fixed presets and **Custom reply…**;
-it never starts suggestion requests or resizes as results arrive. Custom reply
+it never starts suggestion requests or resizes as results arrive.
+**Politely decline** writes a final no (`declineInstruction`): it never offers
+a later meeting, call or chance to reconsider, because declined mail mostly
+comes from recruiters and salespeople. Whether it also asks the sender not to
+follow up again is decided in code from the open conversation
+(`senderHistoryOf`, which skips drafts; a reply to your own message never asks):
+twice or more in a row with no answer in between, it asks; after an earlier
+reply, it asks only if the model finds that the quoted reply already refused;
+on a first message, it does not ask. The model alone got this wrong both ways
+when the instruction just said "if they persist". A follow-up that starts a
+new conversation counts as a first message. Custom reply
 opens `askAIIntent` before creating a compose. Its fixed-size dialog has a
 header with Cancel/Create draft, an instruction editor, and
 generated replies directly underneath it, without tabs or preset buttons.

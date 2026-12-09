@@ -2107,7 +2107,14 @@ func (w *window) buildAIReplyPopover() *gtk.Popover {
 	}
 	if w.aiDraft {
 		box.Append(aiPopLabel("Write a reply that…"))
-		for _, p := range replyPresets() {
+		// A reply to your own message has no sender to ask to stop writing.
+		var history senderHistory
+		if !w.isOwnAddress(w.openMsg.FromAddr) {
+			history = senderHistoryOf(w.openThreadMsgs, w.openMsg)
+		}
+		logging.Trace("ui: ai reply presets", "id", w.openMsg.GmailID, "thread", w.openThreadID,
+			"from", w.openMsg.FromAddr, "unanswered", history.unanswered, "reply_before", history.replyBefore)
+		for _, p := range replyPresets(history) {
 			instr := p.instruction
 			row := aiPopRow(p.label, false)
 			row.ConnectClicked(func() { pop.Popdown(); w.aiReply(composeAutoAI{instruction: instr}) })

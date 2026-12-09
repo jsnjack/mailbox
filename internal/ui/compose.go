@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -88,16 +89,88 @@ type composeAutoAI struct {
 // instruction handed to the AI to draft a full message.
 type aiPreset struct{ label, instruction string }
 
-// replyPresets are the fixed directions in the reader's AI-reply popover.
-func replyPresets() []aiPreset {
+// replyPresets are the fixed directions in the reader's AI-reply popover. h
+// is the open conversation's history with the sender (senderHistoryOf); it
+// decides whether a decline also asks them to stop writing.
+func replyPresets(h senderHistory) []aiPreset {
 	return []aiPreset{
 		{"Accept / agree", "Accept and agree."},
-		{"Politely decline", "Politely decline."},
+		{"Politely decline", declineInstruction(h)},
 		{"Thank them", "Thank the sender."},
 		{"Ask for more details", "Ask for more details or clarification."},
 		{"Propose a new time", "Propose a different time."},
 		{"I'll follow up later", "Say I will follow up later."},
 	}
+}
+
+// declineFinal is the core of the "Politely decline" instruction. Declined
+// mail mostly comes from recruiters and salespeople, so the decline closes
+// the matter: it never offers a later meeting or call, or a chance to
+// reconsider.
+const declineFinal = "Politely decline, and make the decline final. Do not offer to meet, call, " +
+	"connect or stay in touch later. Do not say that the timing might change, that I might " +
+	"reconsider, or that they may reach out again, and avoid phrases such as \"at this time\" or " +
+	"\"for now\" that leave the door open. Stay courteous and brief."
+
+// declineStop asks a sender who keeps writing to stop.
+const declineStop = "ask them, politely but clearly, not to follow up or contact me about this again. " +
+	"Do not point out that I did not reply."
+
+// declineNoStop keeps a first decline from telling the sender to stop writing.
+const declineNoStop = "Do not ask them to stop contacting me."
+
+// declineInstruction is the "Politely decline" preset's instruction. The code
+// decides from the conversation whether the sender persists, because a single
+// "if they persist" condition made a small local model ask first-time senders
+// to stop or miss senders who wrote again after a decline:
+//   - twice or more in a row without an answer: the reply asks them to stop;
+//   - after an earlier reply: the model asks them to stop only if the quoted
+//     reply already refused, which the code cannot tell (a colleague answering
+//     a question must not be told to stop);
+//   - otherwise (their first message): the reply does not ask them to stop.
+//
+// A follow-up that starts a new conversation counts as a first message.
+func declineInstruction(h senderHistory) string {
+	switch {
+	case h.unanswered >= 2:
+		return fmt.Sprintf("%s They have sent %d messages in a row without an answer, so also %s",
+			declineFinal, h.unanswered, declineStop)
+	case h.replyBefore:
+		return declineFinal + " My earlier reply in this conversation is quoted in the email. Only if " +
+			"that quoted reply already refused the same request, also " + declineStop + " If my earlier " +
+			"reply asked a question or did not refuse, do not ask them to stop contacting me."
+	default:
+		return declineFinal + " " + declineNoStop
+	}
+}
+
+// senderHistory is what the open conversation shows about its sender.
+type senderHistory struct {
+	unanswered  int  // messages the sender sent in a row, ending with the open one
+	replyBefore bool // someone, usually the user, wrote before that run
+}
+
+// senderHistoryOf reads the history with m's sender from the conversation
+// msgs (oldest first). A message from anyone else ends the sender's run, and
+// drafts are skipped. When m is not in msgs it reports a first message.
+func senderHistoryOf(msgs []model.Message, m model.Message) senderHistory {
+	from := strings.ToLower(strings.TrimSpace(m.FromAddr))
+	end := slices.IndexFunc(msgs, func(x model.Message) bool { return x.GmailID == m.GmailID })
+	if from == "" || end < 0 {
+		return senderHistory{unanswered: 1}
+	}
+	var h senderHistory
+	for i := end; i >= 0; i-- {
+		if msgs[i].IsDraft {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(msgs[i].FromAddr)) != from {
+			h.replyBefore = true
+			break
+		}
+		h.unanswered++
+	}
+	return h
 }
 
 // draftContentFingerprint compares user-visible compose content while ignoring

@@ -467,3 +467,79 @@ func TestUndoTitle(t *testing.T) {
 		t.Fatalf("no subject: %q", got)
 	}
 }
+
+func TestSenderHistoryOf(t *testing.T) {
+	msg := func(id, from string) model.Message { return model.Message{GmailID: id, FromAddr: from} }
+	draft := func(id, from string) model.Message {
+		m := msg(id, from)
+		m.IsDraft = true
+		return m
+	}
+	tests := []struct {
+		name   string
+		thread []model.Message
+		open   model.Message
+		want   senderHistory
+	}{
+		{"first message", []model.Message{msg("1", "rec@x.com")}, msg("1", "rec@x.com"), senderHistory{1, false}},
+		{"two follow-ups without an answer",
+			[]model.Message{msg("1", "rec@x.com"), msg("2", "rec@x.com"), msg("3", "Rec@X.com")},
+			msg("3", "Rec@X.com"), senderHistory{3, false}},
+		{"writing again after my reply",
+			[]model.Message{msg("1", "rec@x.com"), msg("2", "me@y.com"), msg("3", "rec@x.com")},
+			msg("3", "rec@x.com"), senderHistory{1, true}},
+		{"follow-ups after someone else's reply",
+			[]model.Message{msg("1", "rec@x.com"), msg("2", "boss@x.com"), msg("3", "rec@x.com"), msg("4", "rec@x.com")},
+			msg("4", "rec@x.com"), senderHistory{2, true}},
+		{"my unsent draft is not a reply",
+			[]model.Message{msg("1", "rec@x.com"), draft("2", "me@y.com"), msg("3", "rec@x.com")},
+			msg("3", "rec@x.com"), senderHistory{2, false}},
+		{"later messages are not counted",
+			[]model.Message{msg("1", "rec@x.com"), msg("2", "rec@x.com"), msg("3", "rec@x.com")},
+			msg("2", "rec@x.com"), senderHistory{2, false}},
+		{"open message missing from the thread", []model.Message{msg("1", "rec@x.com")}, msg("9", "rec@x.com"), senderHistory{1, false}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := senderHistoryOf(tt.thread, tt.open); got != tt.want {
+				t.Fatalf("senderHistoryOf = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDeclineInstruction(t *testing.T) {
+	const (
+		forbidsLater = "Do not offer to meet, call, connect or stay in touch later"
+		asksToStop   = "not to follow up or contact me about this again"
+	)
+	first := declineInstruction(senderHistory{unanswered: 1})
+	afterReply := declineInstruction(senderHistory{unanswered: 1, replyBefore: true})
+	persistent := declineInstruction(senderHistory{unanswered: 3, replyBefore: true})
+	own := declineInstruction(senderHistory{})
+	for name, got := range map[string]string{"first": first, "after reply": afterReply, "persistent": persistent, "own": own} {
+		if !strings.Contains(got, forbidsLater) {
+			t.Errorf("%s decline does not rule out a later meeting: %q", name, got)
+		}
+	}
+	if strings.Contains(first, asksToStop) || !strings.Contains(first, "Do not ask them to stop contacting me.") {
+		t.Errorf("a first message must not be asked to stop: %q", first)
+	}
+	if !strings.Contains(afterReply, "Only if that quoted reply already refused the same request, also ask them") ||
+		!strings.Contains(afterReply, "did not refuse, do not ask them to stop") {
+		t.Errorf("after an earlier reply the model should check whether it declined: %q", afterReply)
+	}
+	if !strings.Contains(persistent, "sent 3 messages in a row") || !strings.Contains(persistent, "so also ask them") ||
+		strings.Contains(persistent, "Only if that quoted reply") {
+		t.Errorf("a persistent sender must always be asked to stop: %q", persistent)
+	}
+	var decline string
+	for _, p := range replyPresets(senderHistory{unanswered: 2}) {
+		if p.label == "Politely decline" {
+			decline = p.instruction
+		}
+	}
+	if decline != declineInstruction(senderHistory{unanswered: 2}) {
+		t.Errorf("the Politely decline preset = %q, want declineInstruction", decline)
+	}
+}
