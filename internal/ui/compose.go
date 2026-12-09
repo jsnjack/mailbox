@@ -109,15 +109,18 @@ func replyPresets(h senderHistory) []aiPreset {
 // reconsider.
 const declineFinal = "Politely decline, and make the decline final. Do not offer to meet, call, " +
 	"connect or stay in touch later. Do not say that the timing might change, that I might " +
-	"reconsider, or that they may reach out again, and avoid phrases such as \"at this time\" or " +
-	"\"for now\" that leave the door open. Stay courteous and brief."
+	"reconsider, or that they may reach out again. Word it as a permanent no, with no time limit " +
+	"such as \"currently\", \"at this time\", \"at this stage\" or \"for now\". Be warm and brief: " +
+	"thank them, decline kindly without inventing a reason, and wish them well."
 
 // declineStop asks a sender who keeps writing to stop.
 const declineStop = "ask them, politely but clearly, not to follow up or contact me about this again. " +
 	"Do not point out that I did not reply."
 
-// declineNoStop keeps a first decline from telling the sender to stop writing.
-const declineNoStop = "Do not ask them to stop contacting me."
+// declineNoStop keeps a first decline from telling the sender to stop writing,
+// even in the curt form "there is no need to send anything".
+const declineNoStop = "Do not ask them to stop contacting me, and do not tell them there is no " +
+	"need to send anything."
 
 // declineInstruction is the "Politely decline" preset's instruction. The code
 // decides from the conversation whether the sender persists, because a single
@@ -137,7 +140,7 @@ func declineInstruction(h senderHistory) string {
 			declineFinal, h.unanswered, declineStop)
 	case h.replyBefore:
 		return declineFinal + " My earlier reply in this conversation is quoted in the email. Only if " +
-			"that quoted reply already refused the same request, also " + declineStop + " If my earlier " +
+			"that quoted reply already refused the same request, they are pushing after a no, so also " + declineStop + " If my earlier " +
 			"reply asked a question or did not refuse, do not ask them to stop contacting me."
 	default:
 		return declineFinal + " " + declineNoStop

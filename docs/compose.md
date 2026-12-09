@@ -130,9 +130,11 @@ someone else's mail.
 
 The reader's AI-reply popover contains only fixed presets and **Custom reply…**;
 it never starts suggestion requests or resizes as results arrive.
-**Politely decline** writes a final no (`declineInstruction`): it never offers
-a later meeting, call or chance to reconsider, because declined mail mostly
-comes from recruiters and salespeople. Whether it also asks the sender not to
+**Politely decline** writes a warm but final no (`declineInstruction`): it
+thanks the sender and wishes them well, but never offers a later meeting, call
+or chance to reconsider, nor says "currently" or "for now", because declined
+mail mostly comes from recruiters and salespeople. A first decline also may not
+brush the offer off with "there is no need to send anything". Whether it also asks the sender not to
 follow up again is decided in code from the open conversation
 (`senderHistoryOf`, which skips drafts; a reply to your own message never asks):
 twice or more in a row with no answer in between, it asks; after an earlier

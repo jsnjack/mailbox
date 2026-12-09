@@ -521,11 +521,17 @@ func TestDeclineInstruction(t *testing.T) {
 		if !strings.Contains(got, forbidsLater) {
 			t.Errorf("%s decline does not rule out a later meeting: %q", name, got)
 		}
+		if !strings.Contains(got, "Be warm and brief") {
+			t.Errorf("%s decline does not ask for a warm tone: %q", name, got)
+		}
 	}
-	if strings.Contains(first, asksToStop) || !strings.Contains(first, "Do not ask them to stop contacting me.") {
+	if !strings.Contains(first, "do not tell them there is no need to send anything") {
+		t.Errorf("a first decline may brush off the offer: %q", first)
+	}
+	if strings.Contains(first, asksToStop) || !strings.Contains(first, "Do not ask them to stop contacting me") {
 		t.Errorf("a first message must not be asked to stop: %q", first)
 	}
-	if !strings.Contains(afterReply, "Only if that quoted reply already refused the same request, also ask them") ||
+	if !strings.Contains(afterReply, "they are pushing after a no, so also ask them") ||
 		!strings.Contains(afterReply, "did not refuse, do not ask them to stop") {
 		t.Errorf("after an earlier reply the model should check whether it declined: %q", afterReply)
 	}
