@@ -732,7 +732,7 @@ func (w *window) addShortcuts() {
 		case *gtk.Text, *gtk.TextView:
 			return false // user is typing in a field; don't hijack the key
 		}
-		// The customizable single-key actions (Preferences → Keyboard).
+		// The customizable single-key actions (Keyboard Shortcuts dialog).
 		if fn, ok := w.keymap[gdk.KeyvalToLower(keyval)]; ok {
 			fn()
 			return true

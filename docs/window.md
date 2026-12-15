@@ -88,10 +88,11 @@ aggregated by `deps.Stats`.
 The window collapses responsively via `adw.Breakpoint` (3 panes → list+reader below ~860sp → single pane below ~520sp),
 with `SetShowContent` driving navigation when collapsed. Single-key shortcuts
 (bubble-phase key controller, so text entries keep their input): j/k navigate
-threads, r reply, a/e archive, c compose, / focus search, and more ("?" shows
-the cheat sheet) — all user-rebindable (Preferences → Keyboard; the
-`shortcutDefs` table drives the handler, the cheat sheet, and the editor;
-overrides in `~/.config/mailbox/shortcuts.json`). Rebinding rejects conflicts,
+threads, r reply all, a/e archive, c compose, / open search, and more — all
+user-rebindable in the Keyboard Shortcuts dialog ("?" or the main menu), which
+is both the cheat sheet and the editor; Preferences has no second copy. The
+`shortcutDefs` table drives the handler and the dialog;
+overrides are in `~/.config/mailbox/shortcuts.json`. Rebinding rejects conflicts,
 names the existing action, and reserves `?` for the shortcuts window; failed
 writes do not report success. Test hooks:
 `MAILBOX_OPEN_FIRST=1` opens the newest message on launch; `MAILBOX_OPEN_PREFS=1`

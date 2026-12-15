@@ -69,15 +69,26 @@ sync. It needs a one-time setup of your own Google OAuth client:
      **Test users**,
    - create an **OAuth client ID** of type **Desktop app** and download its
      JSON to `~/.config/mailbox/credentials.json`.
-2. **Add account…** → **Gmail** → sign in with Google.
+2. Decide how long sign-ins should last. A new client starts in **Testing**
+   mode, where Google ends every sign-in after 7 days and Mailbox asks you to
+   reconnect. To avoid that, open the
+   [Audience page](https://console.developers.google.com/auth/audience) and
+   press **Publish app**. If your Google Workspace organization owns the
+   project, you can choose the **Internal** user type instead.
+3. **Add account…** → **Gmail** → sign in with Google. A published client that
+   Google hasn't verified may show an "unverified app" warning first. That is
+   expected, because the client is your own.
+
+If you publish after signing in, reconnect each account once: a sign-in made in
+Testing mode still ends after its 7 days.
 
 > **Why your own client?** Mailbox asks for Gmail's restricted scopes
 > (read/modify/send). Google only grants those to published apps after a paid
 > annual security review, which this project doesn't have — so you run your
-> own client instead. A client in Testing mode allows up to 100 test users, so
-> one client can serve your family or team: list each address under *Test
-> users*, and each person signs in with their own Google account. Tokens stay
-> in each person's own keyring.
+> own client instead. One client can serve your family or team, because Google
+> allows up to 100 users on an unverified client. Each person signs in with
+> their own Google account, and tokens stay in that person's keyring. In Testing
+> mode, also list each address under *Test users*.
 
 The same flow also works from the terminal, and does the first sync in one
 go:
@@ -109,6 +120,15 @@ registrations → New registration):
 ```bash
 export MAILBOX_MS_CLIENT_ID=<your-application-client-id>
 ./bin/mailbox
+```
+
+Mailbox reads the client id from this variable at every start and doesn't save
+it. Without it, the Outlook account can't connect. To set it for apps started
+from the GNOME app grid too, put it in a file, then log out and back in:
+
+```bash
+mkdir -p ~/.config/environment.d
+echo 'MAILBOX_MS_CLIENT_ID=<your-application-client-id>' > ~/.config/environment.d/mailbox.conf
 ```
 
 ## 4. Turn on the AI (optional)
