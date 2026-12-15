@@ -1,56 +1,33 @@
 # Mailbox
 
-A fast, native mail client for GNOME.
+A GTK4 desktop mail client for Linux and GNOME. It connects to Gmail through
+the Gmail API and to other providers over IMAP, and keeps your mail in a local
+database.
 
-![Mailbox](screenshots/main.png)
+![Inbox with AI tags next to an open conversation with one-line AI summaries](screenshots/main.png)
 
-Mailbox is a GTK4 email client written in Go. Mail is stored in a local
-database, so search is instant and reading works offline. Gmail connects
-through its own API; Yahoo, iCloud, Fastmail, Outlook, and any other provider
-connect over IMAP. If you give it an AI model — any OpenAI-compatible or
-Anthropic endpoint — it will sort your inbox, summarize threads, draft
-replies, and translate mail. The AI is optional; everything else works
-without it.
+Mailbox can also use an AI model of your choice to tag the inbox, summarize
+conversations, draft replies and translate mail. The AI is off until you
+configure one.
 
-It is also careful with your mail: tracking pixels are stripped before a
-message is rendered, email can never run scripts, senders that fail
-authentication are flagged, and passwords and tokens are kept in the system
-keyring.
+## Install
 
-## Features
+Releases contain an x86_64 RPM, built on Fedora 45. Install it with
+[grm](https://github.com/jsnjack/grm):
 
-**Triage**
+```bash
+grm install jsnjack/mailbox --filter rpm
+```
 
-- The inbox is sorted into action tags: Needs reply, Receipt, Travel,
-  Newsletter, and so on.
-- Threads can be snoozed with a preset, a date from a calendar, or a moment
-  the AI suggests after reading the mail — the day before a deadline, an hour
-  before a meeting.
-- Unsubscribe works in one click, and a subscriptions dialog lists every
-  mailing list you're on, sorted by how much each sender mails you.
-- Every action has a keyboard shortcut, and all of them can be rebound.
+Or download the RPM from
+[Releases](https://github.com/jsnjack/mailbox/releases/latest) and install it
+with dnf:
 
-**Reading and writing**
+```bash
+sudo dnf install ./mailbox-*.x86_64.rpm
+```
 
-- A conversation renders as a single thread, with quoted history folded away.
-- Meeting invites appear as a card with Accept, Maybe, and Decline buttons.
-- Thread summaries, drafted replies, translation, and proofreading are a
-  click away.
-- A sent message can be undone for a few seconds; failed sends are queued and
-  retried up to five times, then remain in the outbox for manual retry.
-- New-mail notifications appear immediately with the message snippet and use a
-  cached one-line AI gist when one is already available.
-
-**Accounts**
-
-- Gmail uses its native API, so labels, server-side search, and sync behave
-  the way Gmail expects.
-- IMAP accounts get new mail pushed as it arrives when the server supports
-  it, and are polled otherwise.
-- Any number of accounts can run side by side, each with its own name and
-  signature.
-
-## Get started
+To build from source on Fedora:
 
 ```bash
 sudo dnf install golang gtk4-devel libadwaita-devel webkitgtk6.0-devel libsoup3-devel libsecret-devel
@@ -58,27 +35,96 @@ make build
 ./bin/mailbox
 ```
 
-The app opens to a welcome screen, and **Add account…** takes it from there.
-IMAP providers need only an app password; Gmail and Outlook need a one-time
-client setup. **[docs/SETUP.md](docs/SETUP.md)** walks through every option,
-including turning on the AI.
+The first build compiles the GTK bindings and takes about 10–15 minutes. Later
+builds use the cache.
 
-## Choosing an AI model
+## Connect an account
 
-The AI runs against whatever model you point it at, and the difference between
-models is large: across seven local models the inbox tagging ranged from 34% to
-96% correct, and the best one was neither the biggest nor the slowest.
+Open the main menu (☰) → **Add account…** and pick a provider. You can add
+several accounts, each with its own name and signature.
 
-If you want to try a model on your own hardware, `bench/` has a benchmark that
-scores tagging, summaries, drafts and translation, and measures real memory and
-speed. Name a model and it is compared against the one you're running:
+| Provider | What you need |
+|---|---|
+| Yahoo, iCloud, Fastmail, other IMAP servers | An app password from the provider |
+| Gmail | Your own Google OAuth client, saved as `~/.config/mailbox/credentials.json` |
+| Outlook / Office 365 | Your own Azure app registration, with its client ID in `MAILBOX_MS_CLIENT_ID` |
 
-```bash
-cd bench && python3 bench_models.py Qwen3.5-9B-GGUF
-```
+[docs/SETUP.md](docs/SETUP.md) has the steps for each provider.
 
-**[docs/BENCHMARK.md](docs/BENCHMARK.md)** explains what the numbers mean and
-which models have been measured so far.
+## Usage
+
+- **Search:** `/` searches the mail stored on this computer. Switch the scope to
+  **All mail on server** to search the rest.
+- **Snooze:** right-click a conversation and pick a preset or a date. The AI can
+  also suggest a time based on the message, such as an hour before a meeting.
+- **Unsubscribe:** use the reader's ⋮ menu for one sender, or **Subscriptions…**
+  in the list's ⋮ menu to see every mailing list, sorted by volume.
+- **Invites:** a calendar invite shows a card with Accept, Maybe and Decline.
+- **Undo send:** a sent message is held for 5 seconds by default. A failed send
+  is retried up to five times, then stays in the Outbox until you act on it.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| `j` / `k` | Next / previous conversation | `s` | Star / unstar |
+| `r` | Reply all | `u` | Mark unread |
+| `f` | Forward | `!` | Report spam / not spam |
+| `c` | New message | `t` | Translate |
+| `a` or `e` | Archive | `/` | Search |
+| `#` | Move to Trash | `?` | Show and change shortcuts |
+
+## AI
+
+Set the provider, endpoint, model and API key in **Preferences → AI**, then
+restart Mailbox the first time. It accepts Anthropic and any OpenAI-compatible
+endpoint, including a model on your own machine. If you list several models, the
+next one takes over when the first fails.
+
+Once configured, every AI feature is on, and Mailbox sends inbox mail from all
+accounts to that endpoint to tag it. You can turn off each feature under
+**AI Features** in Preferences.
+
+Local models vary widely: the seven we measured scored from 34% to 96% on inbox
+tagging, weighted by how often each tag occurs.
+[docs/BENCHMARK.md](docs/BENCHMARK.md) has the results and explains how to test
+a model on your hardware.
+
+## Files
+
+| What | Where |
+|---|---|
+| AI configuration | `~/.config/mailbox/config.toml` |
+| Preferences, shortcuts, signatures | `~/.config/mailbox/` |
+| Mail database | `~/.local/share/mailbox/mailbox.db` |
+| Attachment cache | `~/.cache/mailbox/attachments/` |
+| Passwords, sign-in tokens, AI keys | System keyring |
+
+[docs/configuration.md](docs/configuration.md) lists every setting and
+environment variable. `mailbox --help` lists the command-line options, including
+`mailbox sync`, which syncs a Gmail account without opening a window.
+
+## Limitations
+
+- **Offline reading:** a new account starts with its newest 500 messages. Inbox
+  mail is downloaded in full, but other messages need a connection the first
+  time you open them.
+- **Remote images:** they load by default, which can tell the sender you opened
+  the message. Known tracking pixels are removed. To block all remote images,
+  turn off **Load external images automatically** in Preferences.
+- **Gmail sign-in:** Google ends sign-ins after 7 days while your OAuth client
+  is in Testing mode. [docs/SETUP.md](docs/SETUP.md#gmail--native-api) explains
+  how to avoid this.
+- **Outlook:** `MAILBOX_MS_CLIENT_ID` must be set every time Mailbox starts, not
+  only when you add the account.
+- **Snooze over IMAP:** snoozes stay on this computer. Gmail snoozes are saved
+  as labels, so they also work in Mailbox on your other computers.
+- **Source builds:** GNOME shows notifications and opens `mailto:` links only
+  with the RPM installed, because the RPM provides the desktop entry.
+
+## Development
+
+`make check` formats, vets, builds, tests and lints. `make smoke` runs the GTK
+tests on a virtual screen. [AGENTS.md](AGENTS.md) describes the architecture and
+links to the design notes in `docs/`.
 
 ## License
 
