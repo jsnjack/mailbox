@@ -106,27 +106,34 @@ func replyPresets(h senderHistory) []aiPreset {
 // declineFinal is the core of the "Politely decline" instruction. Declined
 // mail mostly comes from recruiters and salespeople, so the decline closes
 // the matter: it never offers a later meeting or call, or a chance to
-// reconsider.
-const declineFinal = "Politely decline, and make the decline final. Do not offer to meet, call, " +
-	"connect or stay in touch later. Do not say that the timing might change, that I might " +
-	"reconsider, or that they may reach out again. Word it as a permanent no, with no time limit " +
-	"such as \"currently\", \"at this time\", \"at this stage\" or \"for now\". Be warm and brief: " +
-	"thank them, decline kindly without inventing a reason, and wish them well."
+// reconsider. The no is final because it leaves nothing open, not because it
+// says so: told to make a "permanent no", the model wrote "definitively" and
+// "nor will I be in the future", which reads as a lecture to a cold pitch.
+const declineFinal = "Politely decline. Do not offer to meet, call, connect or stay in touch later. " +
+	"Do not say that the timing might change, that I might reconsider, or that they may reach out " +
+	"again. Say no once, in one plain sentence, with no time words at all: not \"currently\", " +
+	"\"at this time\", \"at this stage\" or \"for now\", and not \"never\" or \"in the future\" " +
+	"either. Do not call the decline final or definitive, and do not describe how I am declining. " +
+	"Be warm and brief, two or three short sentences: thank them, decline kindly without " +
+	"inventing a reason, and wish them well. Write it in the language of their email, even " +
+	"though this instruction is in English."
 
-// declineStop asks a sender who keeps writing to stop.
-const declineStop = "ask them, politely but clearly, not to follow up or contact me about this again. " +
-	"Do not point out that I did not reply."
+// declineStop asks a sender who keeps writing to stop, in one light line.
+const declineStop = "add one short, friendly sentence saying there is no need to follow up. Do not " +
+	"make it a formal request, and do not point out that I did not reply."
 
 // declineNoStop keeps a first decline from telling the sender to stop writing,
 // even in the curt form "there is no need to send anything".
 const declineNoStop = "Do not ask them to stop contacting me, and do not tell them there is no " +
-	"need to send anything."
+	"need to send anything or to follow up."
 
 // declineInstruction is the "Politely decline" preset's instruction. The code
 // decides from the conversation whether the sender persists, because a single
 // "if they persist" condition made a small local model ask first-time senders
 // to stop or miss senders who wrote again after a decline:
-//   - twice or more in a row without an answer: the reply asks them to stop;
+//   - three times or more in a row without an answer: the reply asks them to
+//     stop. One unanswered follow-up is routine in sales outreach, and any
+//     reply usually ends an automated sequence, so two is not yet persistence;
 //   - after an earlier reply: the model asks them to stop only if the quoted
 //     reply already refused, which the code cannot tell (a colleague answering
 //     a question must not be told to stop);
@@ -135,7 +142,7 @@ const declineNoStop = "Do not ask them to stop contacting me, and do not tell th
 // A follow-up that starts a new conversation counts as a first message.
 func declineInstruction(h senderHistory) string {
 	switch {
-	case h.unanswered >= 2:
+	case h.unanswered >= 3:
 		return fmt.Sprintf("%s They have sent %d messages in a row without an answer, so also %s",
 			declineFinal, h.unanswered, declineStop)
 	case h.replyBefore:

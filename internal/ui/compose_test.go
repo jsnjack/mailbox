@@ -511,9 +511,10 @@ func TestSenderHistoryOf(t *testing.T) {
 func TestDeclineInstruction(t *testing.T) {
 	const (
 		forbidsLater = "Do not offer to meet, call, connect or stay in touch later"
-		asksToStop   = "not to follow up or contact me about this again"
+		asksToStop   = "saying there is no need to follow up"
 	)
 	first := declineInstruction(senderHistory{unanswered: 1})
+	oneFollowUp := declineInstruction(senderHistory{unanswered: 2})
 	afterReply := declineInstruction(senderHistory{unanswered: 1, replyBefore: true})
 	persistent := declineInstruction(senderHistory{unanswered: 3, replyBefore: true})
 	own := declineInstruction(senderHistory{})
@@ -521,21 +522,32 @@ func TestDeclineInstruction(t *testing.T) {
 		if !strings.Contains(got, forbidsLater) {
 			t.Errorf("%s decline does not rule out a later meeting: %q", name, got)
 		}
-		if !strings.Contains(got, "Be warm and brief") {
-			t.Errorf("%s decline does not ask for a warm tone: %q", name, got)
+		if !strings.Contains(got, "Be warm and brief, two or three short sentences") {
+			t.Errorf("%s decline does not ask for a warm, short reply: %q", name, got)
+		}
+		if !strings.Contains(got, "Say no once") || !strings.Contains(got, "Do not call the decline final or definitive") {
+			t.Errorf("%s decline may refuse several times or announce that it is final: %q", name, got)
+		}
+		if !strings.Contains(got, "Write it in the language of their email") {
+			t.Errorf("%s decline does not pin the reply language, so English drafts slip through: %q", name, got)
+		}
+		if strings.Contains(got, "permanent") {
+			t.Errorf("%s decline asks for a permanent no, which the model spells out: %q", name, got)
 		}
 	}
 	if !strings.Contains(first, "do not tell them there is no need to send anything") {
 		t.Errorf("a first decline may brush off the offer: %q", first)
 	}
-	if strings.Contains(first, asksToStop) || !strings.Contains(first, "Do not ask them to stop contacting me") {
-		t.Errorf("a first message must not be asked to stop: %q", first)
+	for name, got := range map[string]string{"first": first, "one follow-up": oneFollowUp} {
+		if strings.Contains(got, asksToStop) || !strings.Contains(got, "Do not ask them to stop contacting me") {
+			t.Errorf("a %s message must not be asked to stop: %q", name, got)
+		}
 	}
-	if !strings.Contains(afterReply, "they are pushing after a no, so also ask them") ||
+	if !strings.Contains(afterReply, "they are pushing after a no, so also add one short, friendly sentence") ||
 		!strings.Contains(afterReply, "did not refuse, do not ask them to stop") {
 		t.Errorf("after an earlier reply the model should check whether it declined: %q", afterReply)
 	}
-	if !strings.Contains(persistent, "sent 3 messages in a row") || !strings.Contains(persistent, "so also ask them") ||
+	if !strings.Contains(persistent, "sent 3 messages in a row") || !strings.Contains(persistent, asksToStop) ||
 		strings.Contains(persistent, "Only if that quoted reply") {
 		t.Errorf("a persistent sender must always be asked to stop: %q", persistent)
 	}
