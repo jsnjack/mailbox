@@ -707,7 +707,8 @@ func TestTranslateSegmentsUnusableReplyErrors(t *testing.T) {
 }
 
 // TestLanguage covers the Preferences setting end to end at the prompt level,
-// across every op that tells the user something about their mail: the default
+// across every op that tells the user something about their mail or drafts a
+// reply for them: the default
 // forces English regardless of the mail's own language, a chosen language
 // replaces it, and LanguageMatch goes back to following the mail. The prompt is
 // the only place the setting exists, so this is where it can break.
@@ -726,6 +727,10 @@ func TestLanguage(t *testing.T) {
 		}},
 		{"AnalyzeEmail", func(a *Assistant) error {
 			_, err := a.AnalyzeEmail(context.Background(), "From: A\n\nOlá.")
+			return err
+		}},
+		{"SmartReplies", func(a *Assistant) error {
+			_, err := a.SmartReplies(context.Background(), "From: A\n\nOlá.")
 			return err
 		}},
 	}
@@ -756,6 +761,75 @@ func TestLanguage(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestLanguageDraftReply: a drafted reply follows the AI language, but an
+// instruction that names a language ("reply in Dutch") wins, and the language
+// the instruction happens to be written in does not. The rule closes the user
+// turn, after the instruction, where a small model still heeds it.
+func TestLanguageDraftReply(t *testing.T) {
+	const (
+		namedFirst  = "If the instruction names a language for the reply, write the reply in that language. Otherwise: "
+		namedAfter  = "Use another language only if the instruction asks for one."
+		ownLanguage = "The language the instruction itself is written in does not count."
+	)
+	for _, tt := range []struct{ lang, want, dont, exception string }{
+		{"", "Always write the reply in English", "same language", namedFirst},
+		{"Portuguese", "Always write the reply in Portuguese", "English", namedFirst},
+		{LanguageMatch, "Write the reply in the same language as the email thread", "Always write", namedAfter},
+	} {
+		fp := &fakeProvider{chunks: []Chunk{{Text: "ok"}}}
+		a := NewAssistant(fp)
+		a.SetLanguage(tt.lang)
+		if _, err := a.DraftReply(context.Background(), "From: A\n\nHoi.", "Politely decline.", false); err != nil {
+			t.Fatal(err)
+		}
+		user := fp.gotMsgs[0].Content
+		_, rule, ok := strings.Cut(user, "Additional instruction: Politely decline.")
+		if !ok || !strings.Contains(rule, tt.want) || strings.Contains(rule, tt.dont) {
+			t.Errorf("lang %q: the reply language does not follow the instruction as %q: %q", tt.lang, tt.want, user)
+		}
+		if !strings.Contains(rule, tt.exception) || !strings.Contains(rule, ownLanguage) {
+			t.Errorf("lang %q: an instruction cannot name a language, or its own language counts: %q", tt.lang, user)
+		}
+		if strings.Contains(fp.gotSystem, "language") {
+			t.Errorf("lang %q: the system prompt names a language too: %q", tt.lang, fp.gotSystem)
+		}
+	}
+}
+
+// TestLanguageKeepsUserText: the ops that rework text the user wrote keep its
+// language, whatever the AI language is.
+func TestLanguageKeepsUserText(t *testing.T) {
+	ops := map[string]func(a *Assistant) error{
+		"Refine": func(a *Assistant) error {
+			_, err := a.Refine(context.Background(), "Hoi Ramon", "shorter")
+			return err
+		},
+		"Proofread": func(a *Assistant) error {
+			_, err := a.Proofread(context.Background(), "Hoi Ramon")
+			return err
+		},
+		"Subject": func(a *Assistant) error {
+			_, err := a.GenerateSubject(context.Background(), "Hoi Ramon")
+			return err
+		},
+		"DraftNew": func(a *Assistant) error {
+			_, err := a.DraftNew(context.Background(), "", "zeg hoi", false)
+			return err
+		},
+	}
+	for name, op := range ops {
+		fp := &fakeProvider{chunks: []Chunk{{Text: "ok"}}}
+		a := NewAssistant(fp)
+		a.SetLanguage("Portuguese")
+		if err := op(a); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(fp.gotSystem, "Portuguese") {
+			t.Errorf("%s follows the AI language instead of the user's text: %q", name, fp.gotSystem)
+		}
 	}
 }
 

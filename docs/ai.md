@@ -40,9 +40,16 @@ the older follow-the-mail behaviour, and is the one value Translate can't honour
 — translating a mail into its own language is a no-op — so it falls back to
 `ai.DefaultLanguage` there. The prompts share `Assistant.languageClause` (a
 sentence) and `languagePhrase` (a parenthetical, where a strict output format
-leaves no room). Nothing that writes mail *as* the user follows it — draft,
-refine, proofread, subject, quick replies stay in the correspondent's language,
-the only right answer there — and category tags stay fixed ids. Because the
+leaves no room). The replies the AI drafts for the user follow it too
+(`DraftReply` for the reply presets, Custom reply and AI Draft in a reply;
+`SmartReplies` for the short suggestions): a reply in the user's language is
+one they can check before sending, and the local model writes it better. To
+answer in the correspondent's language, the user asks Refine for it ("in
+Dutch"), or names the language in a Custom reply instruction, which wins over
+the setting; the language an instruction happens to be written in does not
+count. Text the user wrote keeps its own language: refine, proofread and the
+subject follow the text, and `DraftNew` follows the user's instruction.
+Category tags stay fixed ids. Because the
 summary, gist and analysis caches are permanent by design (a body never changes),
 changing the language drops all three (`store.ClearAINotes` + the in-memory maps,
 `dropAINotes`) and they are re-earned on open, on demand, and by the worker's

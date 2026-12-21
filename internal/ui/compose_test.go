@@ -528,8 +528,8 @@ func TestDeclineInstruction(t *testing.T) {
 		if !strings.Contains(got, "Say no once") || !strings.Contains(got, "Do not call the decline final or definitive") {
 			t.Errorf("%s decline may refuse several times or announce that it is final: %q", name, got)
 		}
-		if !strings.Contains(got, "Write it in the language of their email") {
-			t.Errorf("%s decline does not pin the reply language, so English drafts slip through: %q", name, got)
+		if strings.Contains(got, "language") {
+			t.Errorf("%s decline names a language, which is DraftReply's to choose from the AI language: %q", name, got)
 		}
 		if strings.Contains(got, "permanent") {
 			t.Errorf("%s decline asks for a permanent no, which the model spells out: %q", name, got)

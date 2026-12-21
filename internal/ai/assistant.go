@@ -73,9 +73,12 @@ const (
 // It reaches every op that tells the user something *about* their mail — the
 // thread summary, the per-message gist, the phishing verdict and its reasons,
 // the reason on a suggested snooze time (and, via the UI reading Language(), the
-// Translate action's target) — and none of the ops that write mail *as* the user
-// (draft, refine, proofread, subject, quick replies), where the correspondent's
-// language is the only right answer.
+// Translate action's target) — and the replies drafted for the user (DraftReply,
+// SmartReplies). A reply in the user's language is one they can check before
+// sending, and a local model writes it better; Refine translates it when the
+// correspondent should get their own language. Ops that rework text the user
+// wrote (refine, proofread, subject) keep that text's language, and DraftNew
+// follows the language of the user's instruction.
 func (a *Assistant) SetLanguage(lang string) {
 	lang = strings.TrimSpace(lang)
 	a.mu.Lock()
@@ -421,10 +424,11 @@ func stripListMarker(s string) string {
 func (a *Assistant) SmartReplies(ctx context.Context, threadContext string) ([]string, error) {
 	start := time.Now()
 	logging.Trace("ai: smart replies", "op", "SmartReplies", "provider", a.provider().Name(),
-		"context", logging.Body(threadContext))
+		"lang", a.Language(), "context", logging.Body(threadContext))
 	system := "You are an email assistant. Suggest 3 short, distinct, ready-to-send replies to the latest " +
-		"message in this thread — each a single natural sentence (under about 12 words), in the thread's " +
-		"language. Reply with ONLY a JSON array of exactly 3 strings: no commentary, no code fences."
+		"message in this thread — each a single natural sentence (under about 12 words). " +
+		a.languageClause("replies", "thread") +
+		"Reply with ONLY a JSON array of exactly 3 strings: no commentary, no code fences."
 	ch, err := a.stream(ctx, system, []Msg{{Role: RoleUser, Content: threadContext}})
 	if err != nil {
 		logging.Trace("ai: smart replies failed", "op", "SmartReplies", "err", err)
@@ -890,10 +894,16 @@ func cleanSubject(s string) string {
 }
 
 // DraftReply streams a reply drafted from the thread context. instruction is an
-// optional steer (e.g. "decline politely"); empty for a neutral reply.
+// optional steer (e.g. "decline politely"); empty for a neutral reply. The
+// reply is in the AI language (see SetLanguage) unless the instruction names
+// another. The instruction's own language does not count: the presets are in
+// English, so under LanguageMatch a Dutch email must still get a Dutch reply.
+// The language rule (replyLanguageRule) comes last in the user turn, after the
+// instruction: local-qwen answered a Dutch email in English in 5 of 12 drafts
+// when the rule sat in the system prompt.
 func (a *Assistant) DraftReply(ctx context.Context, threadContext, instruction string, omitSignature bool) (<-chan Chunk, error) {
-	system := "You are an email assistant. Draft a concise, professional reply in the same language as the " +
-		"email thread. Output only the reply body — no subject line and no preamble such as 'Here is'."
+	system := "You are an email assistant. Draft a concise, professional reply to the email thread. " +
+		"Output only the reply body — no subject line and no preamble such as 'Here is'."
 	if omitSignature {
 		system += " Do not add a closing sign-off or signature (e.g. \"Best regards, <name>\") — one is appended automatically."
 	}
@@ -901,9 +911,29 @@ func (a *Assistant) DraftReply(ctx context.Context, threadContext, instruction s
 	if instruction != "" {
 		user += "\n\nAdditional instruction: " + instruction
 	}
+	user += "\n\nLanguage: " + a.replyLanguageRule()
 	logging.Trace("ai: draft reply", "op", "DraftReply", "provider", a.provider().Name(),
-		"omitSignature", omitSignature, "instruction", instruction, "prompt", logging.Body(user))
+		"lang", a.Language(), "omitSignature", omitSignature, "instruction", instruction, "prompt", logging.Body(user))
 	return a.stream(ctx, system, []Msg{{Role: RoleUser, Content: user}})
+}
+
+// replyLanguageRule is DraftReply's language sentence. Each mode has the
+// wording that held on local-qwen against a Dutch email with an English preset:
+//   - a fixed language leads with the exception, because a closing "Always
+//     write the reply in English" overrode "Politely decline, in Dutch." in 3
+//     of 3 drafts; led by the exception, 11 of 12 were Dutch and 16 of 16
+//     plain declines English;
+//   - LanguageMatch leads with the thread, because opening with "if the
+//     instruction names a language" made 3 of 16 replies English, the language
+//     the preset is written in; led by the thread, 16 of 16 were Dutch.
+func (a *Assistant) replyLanguageRule() string {
+	const ownLanguage = "The language the instruction itself is written in does not count."
+	if a.Language() == LanguageMatch {
+		return a.languageClause("reply", "email thread") +
+			"Use another language only if the instruction asks for one. " + ownLanguage
+	}
+	return "If the instruction names a language for the reply, write the reply in that language. " +
+		"Otherwise: " + a.languageClause("reply", "email thread") + ownLanguage
 }
 
 // SnoozeSuggestion is one AI-proposed wake time with its rationale.

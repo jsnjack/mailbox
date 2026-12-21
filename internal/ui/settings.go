@@ -481,16 +481,17 @@ func (w *window) openSettings() {
 		// whatever language it was written in, and notes that follow each one
 		// leave an inbox nobody can skim, so this defaults to English; "Same as
 		// the email" keeps the older per-mail behaviour (Translate reads that as
-		// the default, having nothing else to mean). Mail written on the user's
-		// behalf — a draft, a refined reply, a subject — ignores it and follows
-		// the correspondent, which is the only right answer there.
+		// the default, having nothing else to mean). The replies the AI drafts
+		// follow it too, so the user can read them before sending and Refine
+		// them into the correspondent's language; text the user wrote keeps its
+		// own language when refined, proofread or given a subject.
 		langLabels := make([]string, len(aiLanguages))
 		for i, l := range aiLanguages {
 			langLabels[i] = l.label
 		}
 		langRow := adw.NewComboRow()
 		langRow.SetTitle("Language")
-		langRow.SetSubtitle("Summaries, translation, AI notes.")
+		langRow.SetSubtitle("Summaries, replies, translation, AI notes.")
 		langRow.SetModel(gtk.NewStringList(langLabels))
 		cur := loadPrefs()
 		for i, l := range aiLanguages {

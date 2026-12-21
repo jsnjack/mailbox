@@ -115,8 +115,7 @@ const declineFinal = "Politely decline. Do not offer to meet, call, connect or s
 	"\"at this time\", \"at this stage\" or \"for now\", and not \"never\" or \"in the future\" " +
 	"either. Do not call the decline final or definitive, and do not describe how I am declining. " +
 	"Be warm and brief, two or three short sentences: thank them, decline kindly without " +
-	"inventing a reason, and wish them well. Write it in the language of their email, even " +
-	"though this instruction is in English."
+	"inventing a reason, and wish them well."
 
 // declineStop asks a sender who keeps writing to stop, in one light line.
 const declineStop = "add one short, friendly sentence saying there is no need to follow up. Do not " +

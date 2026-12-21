@@ -134,21 +134,20 @@ it never starts suggestion requests or resizes as results arrive.
 (`declineInstruction`): it thanks the sender, says no once and wishes them
 well. It never offers a later meeting, call or chance to reconsider, because
 declined mail mostly comes from recruiters and salespeople, and it uses no time
-words: neither "currently" or "for now", nor "never" or "in the future". The
-no is final because it leaves nothing open; the draft does not call itself
-final or definitive. Because the instruction is in English and quotes English
-words, it also names the reply language: without that, a local model answered a
-Dutch email in English about one time in twelve. A decline that does not ask
-the sender to stop also may not brush the offer off with "there is no need to
-send anything". Whether it adds
-one light line saying there is no need to follow up is decided in code from the
-open conversation (`senderHistoryOf`, which skips drafts; a reply to your own
-message never asks): after three or more messages in a row with no answer in
-between, it adds the line; after an earlier reply, it adds it only if the model
-finds that the quoted reply already refused; otherwise, including a single
-unanswered follow-up, it does not. The model alone got this wrong both ways
-when the instruction just said "if they persist". A follow-up that starts a
-new conversation counts as a first message. Custom reply
+words: neither "currently" or "for now", nor "never" or "in the future". The no
+is final because it leaves nothing open; the draft does not call itself final
+or definitive. Like every drafted reply it is written in the AI language
+(docs/ai.md), English by default; Refine turns it into the sender's language. A
+decline that does not ask the sender to stop also may not brush the offer off
+with "there is no need to send anything". Whether it adds one light line saying
+there is no need to follow up is decided in code from the open conversation
+(`senderHistoryOf`, which skips drafts; a reply to your own message never
+asks): after three or more messages in a row with no answer in between, it adds
+the line; after an earlier reply, it adds it only if the model finds that the
+quoted reply already refused; otherwise, including a single unanswered
+follow-up, it does not. The model alone got this wrong both ways when the
+instruction just said "if they persist". A follow-up that starts a new
+conversation counts as a first message. Custom reply
 opens `askAIIntent` before creating a compose. Its fixed-size dialog has a
 header with Cancel/Create draft, an instruction editor, and
 generated replies directly underneath it, without tabs or preset buttons.

@@ -138,14 +138,14 @@ The short form. The file named in each item has the whole text.
   editor only on Apply. Drafts are found by `IsDraft`, never by "newest".
   Send holds a message about 5s behind an Undo toast; a failed send goes to
   the `outbox` table and is retried.
-- **AI** (docs/ai.md). Everything the AI says about mail follows one AI
-  language setting; whatever it writes as the user stays in the
-  correspondent's language. Changing the language clears the cached
-  summaries, gists and analyses, and every AI-note writer persists through
-  `store.SaveAINote` with the generation it captured, so an older request
-  cannot restore a cleared note. Translation sends only text, pooled across
-  the conversation, never a tag. A headless worker (`internal/aiwork`)
-  categorizes every account's inbox.
+- **AI** (docs/ai.md). Everything the AI says about mail, and every reply it
+  drafts, follows one AI language setting (English by default); text the
+  user wrote keeps its own language when refined or proofread. Changing the
+  language clears the cached summaries, gists and analyses, and every
+  AI-note writer persists through `store.SaveAINote` with the generation it
+  captured, so an older request cannot restore a cleared note. Translation
+  sends only text, pooled across the conversation, never a tag. A headless
+  worker (`internal/aiwork`) categorizes every account's inbox.
 - **The window** (docs/window.md). Colour follows GNOME's HIG: one accent,
   used only for state. The status bar shows the current operation and live
   metrics, its activity log keeps one line per operation, and every AI call
